@@ -81,3 +81,47 @@ each starter, then look at the sampled continuations for variety.
 - Once upon a time, a little fox found a key under a leaf.
 - Mia wanted to bake a cake for her friend, but the flour was gone.
 - On the way home, Ben heard a tiny voice coming from a box.
+
+## Looped GPT-Neo
+
+After preparing the same 6,144-token tokenizer, launch one full epoch on Mist with
+
+```bash
+./bin/mist-train-pretrain-general.sh --tinystories-looped-731k-1ep
+```
+
+This deck keeps the 1M run’s training settings and applies four shared GPT-Neo
+blocks twice for eight effective layers and 731,088 trainable parameters.
+Checkpoints go under `output/train/pre-tinystories-looped-731k-1ep-mist/`.
+Use `pre_tinystories_looped_731k_1ep_mist` for chat or evaluation.
+
+## Compare weight sharing at depth eight
+
+From the repository root, use the prepared 6,144-token tokenizer and launch
+the comparison on Mist with W&B enabled.
+
+```bash
+./bin/xperiment-tinystories-looped-mist.py
+```
+
+The launcher prints a background PID and timestamped log and CSV paths under
+`output/logs/`. It runs plain GPT-Neo (8 blocks once), then 4 blocks twice
+and 2 blocks four times in separate processes. Each trains for one epoch on
+the same first 400,000 training stories with 1,000 validation stories, seed
+101 and 8,192 tokens per optimizer step. Budget roughly 60–90 minutes on the
+RTX 3070, depending on data preparation and throughput.
+
+Preview the manifests or run a short local check with W&B disabled.
+
+```bash
+./bin/xperiment-tinystories-looped-mist.py --dry-run
+./bin/xperiment-tinystories-looped-mist.py --foreground --no-wandb --train-samples 128
+```
+
+Use Ctrl-C in the foreground or `kill -INT <PID>` in the background to stop
+the sequence. Each completed run updates the comparison and retains its own
+checkpoints under `output/train/<run_name>/`. The CSV reports final validation
+loss minus the baseline, percentage of parameters saved, and training time
+divided by baseline training time. Each row includes trainer runtime and
+wall time for that run including setup and saving. The short check stays
+within warmup and is only useful for verifying the pipeline.

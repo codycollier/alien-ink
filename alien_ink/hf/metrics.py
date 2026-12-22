@@ -28,9 +28,13 @@ class ModelSize:
     total_params: int
     trainable_params: int
     non_embedding_params: int
+    repeated_block_params: int = 0
 
     def as_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        counts = asdict(self)
+        if not self.repeated_block_params:
+            del counts["repeated_block_params"]
+        return counts
 
 
 @dataclass(frozen=True)
@@ -117,10 +121,15 @@ def count_model_params(model, *, vocab_size: int | None = None) -> ModelSize:
             embed = int(vocab_size) * int(hidden)
 
     non_embed = max(0, total - embed)
+    repeated = 0
+    if getattr(getattr(model, "config", None), "model_type", None) == "looped-gpt-neo":
+        block_params = sum(p.numel() for p in model.transformer.h.parameters())
+        repeated = block_params * (model.config.n_loops - 1)
     return ModelSize(
         total_params=total,
         trainable_params=trainable,
         non_embedding_params=non_embed,
+        repeated_block_params=repeated,
     )
 
 
@@ -235,14 +244,15 @@ def build_run_summary(
     tokens_trained = int(global_step) * int(tokens_per_step)
     session_steps = max(0, global_step - start_global_step)
     session_tokens = session_steps * tokens_per_step
-    session_flops = estimate_train_flops(non_embedding_params=model_size.non_embedding_params, tokens=session_tokens)
+    compute_params = model_size.non_embedding_params + model_size.repeated_block_params
+    session_flops = estimate_train_flops(non_embedding_params=compute_params, tokens=session_tokens)
     tokens_per_sec: float | None = None
     if runtime is not None and runtime > 0:
         tokens_per_sec = session_tokens / runtime
         steps_per_sec = session_steps / runtime
 
     flops_total = estimate_train_flops(
-        non_embedding_params=model_size.non_embedding_params,
+        non_embedding_params=compute_params,
         tokens=tokens_trained,
     )
     flops_per_sec: float | None = None

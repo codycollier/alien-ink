@@ -5,7 +5,7 @@ tokenizer identity live in `CausalLmArchConfig` (`alien_ink.hf.model`). Field
 names follow the GPT-2 convention (`n_embd`, `n_layer`, …) and are mapped onto
 each Hugging Face config class.
 
-Supported families: **`gpt-2`**, **`gpt-neox`**, **`pythia`**, **`gemma`**,
+Supported families: **`gpt-2`**, **`gpt-neo`**, **`looped-gpt-neo`**, **`gpt-neox`**, **`pythia`**, **`gemma`**,
 **`llama`**. Defaults are sized for Mist (local RTX 3070, ~8 GB VRAM).
 
 Off-the-shelf **pretrained** checkpoints (for the `sft` stage) are not a
@@ -125,6 +125,16 @@ GPT-2×C4 zdeck yet.
 - **Memory:** Dominated by activations and attention at 1024 context, not vocab.
 
 ---
+
+## GPT-Neo and looped GPT-Neo
+
+Both families use eager attention with alternating global and local blocks.
+For `family="looped-gpt-neo"`, set `n_layer` to the number of unique blocks
+and `n_loops` to the number of passes (default 1). Each pass takes the
+previous pass’s hidden states directly. Embeddings and final normalization
+run once. Keep `use_cache=False` because each block sees different states on
+each pass. The [TinyStories deck](guide-tinystories-mist.md#looped-gpt-neo)
+uses four blocks twice, following [Saunshi et al.](https://arxiv.org/abs/2502.17416).
 
 ## GPT-NeoX (`family="gpt-neox"`)
 

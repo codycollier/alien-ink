@@ -59,6 +59,11 @@ if [[ "${1:-}" == "--tinystories-1m-1ep" ]]; then
   script=""
   name="pre-tinystories-1m-1ep-mist"
   shift
+elif [[ "${1:-}" == "--tinystories-looped-731k-1ep" ]]; then
+  module="alien_ink.zdeck.pre_tinystories_looped_731k_1ep_mist"
+  script=""
+  name="pre-tinystories-looped-731k-1ep-mist"
+  shift
 fi
 
 stamp=$(date +%Y%m%d-%H%M%S)

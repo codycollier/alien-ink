@@ -36,13 +36,17 @@ from transformers import (
 from alien_ink.com.device import move_module_to_device
 from alien_ink.com.log import detail, get_logger, step
 
+from .looped_gpt_neo import LoopedGPTNeoConfig, LoopedGPTNeoForCausalLM
+
+_GPT_NEO_FAMILIES = {"gpt-neo", "looped-gpt-neo"}
+
 log = get_logger("hf.model")
 
-ModelFamily = Literal["gpt-2", "gpt-neo", "gpt-neox", "pythia", "gemma", "llama"]
+ModelFamily = Literal["gpt-2", "gpt-neo", "looped-gpt-neo", "gpt-neox", "pythia", "gemma", "llama"]
 AttentionImplementation = Literal["eager", "sdpa"]
 
 _VALID_FAMILIES: frozenset[str] = frozenset(
-    {"gpt-2", "gpt-neo", "gpt-neox", "pythia", "gemma", "llama"}
+    {"gpt-2", "gpt-neo", "looped-gpt-neo", "gpt-neox", "pythia", "gemma", "llama"}
 )
 # Families that use partial rotary embeddings (NeoX-style rotary_pct).
 _ROTARY_PCT_FAMILIES: frozenset[str] = frozenset({"gpt-neox", "pythia"})
@@ -160,6 +164,7 @@ class CausalLmArchConfig:
     attention_implementation: AttentionImplementation = "sdpa"
     use_cache: bool = False
     local_attention_window: int | None = None
+    n_loops: int = 1
 
     def validate(self) -> None:
         if self.family not in _VALID_FAMILIES:
@@ -170,14 +175,20 @@ class CausalLmArchConfig:
         if self.n_positions < 1:
             raise ValueError(f"n_positions must be >= 1, got {self.n_positions}")
         if self.local_attention_window is not None:
-            if self.family != "gpt-neo":
+            if self.family not in _GPT_NEO_FAMILIES:
                 raise ValueError("local_attention_window is only supported for gpt-neo")
             if not 1 <= self.local_attention_window <= self.n_positions:
                 raise ValueError("local_attention_window must be between 1 and n_positions")
-        if self.family == "gpt-neo" and self.attention_implementation != "eager":
+        if self.family in _GPT_NEO_FAMILIES and self.attention_implementation != "eager":
             raise ValueError("gpt-neo requires eager attention")
         if self.n_embd < 1:
             raise ValueError(f"n_embd must be >= 1, got {self.n_embd}")
+        if type(self.n_loops) is not int or self.n_loops < 1:
+            raise ValueError("n_loops must be a positive integer")
+        if self.family != "looped-gpt-neo" and self.n_loops != 1:
+            raise ValueError("n_loops > 1 requires looped-gpt-neo")
+        if self.family == "looped-gpt-neo" and self.use_cache:
+            raise ValueError("looped-gpt-neo requires use_cache=False")
         if self.n_layer < 1:
             raise ValueError(f"n_layer must be >= 1, got {self.n_layer}")
         if self.n_head < 1:
@@ -357,11 +368,14 @@ def build_model_from_scratch(
             **special_token_ids,
         )
         model: PreTrainedModel = GPT2LMHeadModel(model_config)
-    elif arch.family == "gpt-neo":
+    elif arch.family in _GPT_NEO_FAMILIES:
         attention_layers = [
             ("global", "local")[index % 2] for index in range(arch.n_layer)
         ]
-        neo_config = GPTNeoConfig(
+        looped = arch.family == "looped-gpt-neo"
+        config_cls = LoopedGPTNeoConfig if looped else GPTNeoConfig
+        neo_config = config_cls(
+            **({"n_loops": arch.n_loops} if looped else {}),
             vocab_size=vocab_size,
             max_position_embeddings=arch.n_positions,
             hidden_size=arch.n_embd,
@@ -381,7 +395,8 @@ def build_model_from_scratch(
             use_cache=arch.use_cache,
             **special_token_ids,
         )
-        model = GPTNeoForCausalLM(neo_config)
+        model_cls = LoopedGPTNeoForCausalLM if looped else GPTNeoForCausalLM
+        model = model_cls(neo_config)
     elif arch.family in {"gpt-neox", "pythia"}:
         # Pythia is the GPT-NeoX architecture (parallel residual, partial
         # rotary) with published sizes; it shares the NeoX config mapping.
@@ -531,6 +546,8 @@ def load_pretrained_model(
     tokenizer = load_tokenizer(model_path)
     if family == "gpt-2":
         model: PreTrainedModel = GPT2LMHeadModel.from_pretrained(model_path)
+    elif family == "looped-gpt-neo":
+        model = LoopedGPTNeoForCausalLM.from_pretrained(model_path, attn_implementation="eager")
     elif family == "gpt-neo":
         model = GPTNeoForCausalLM.from_pretrained(
             model_path, attn_implementation="eager"
