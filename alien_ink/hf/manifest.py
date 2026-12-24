@@ -220,7 +220,7 @@ class Manifest:
     ``model`` pairs with the stage: ``pre`` takes a
     :class:`~alien_ink.hf.model.CausalLmArchConfig` (random init), ``sft``
     takes a :class:`~alien_ink.hf.model.PretrainedLmConfig` (Hub id or local
-    checkpoint loaded via ``AutoModelForCausalLM``).
+    checkpoint, optionally with Inkling LoRA).
 
     ``data`` is packed Hub text, supervised prompt/completion JSON, or a
     :class:`~alien_ink.hf.curriculum.Curriculum` of sequenced Hub corpora. With
@@ -336,6 +336,8 @@ class Manifest:
                 f"model.n_positions ({self.model.n_positions})"
             )
         trainer = self._trainer_config()
+        if isinstance(self.model, PretrainedLmConfig) and self.model.lora is not None:
+            SftConfig(self.data, self.model, trainer).validate()
         if isinstance(self.data, Curriculum):
             self._validate_curriculum_schedule(trainer)
 

@@ -4,9 +4,8 @@ Supports from-scratch GPT-2, GPT-Neo, GPT-NeoX, Pythia, Gemma, and Llama-style
 (SmolLM2) architectures sized for a local ~8 GB GPU. Add a new ``family``
 branch in ``build_model_from_scratch`` to extend.
 
-Off-the-shelf pretrained checkpoints (for fine-tuning) load generically via
-:class:`PretrainedLmConfig` + :func:`load_hub_model_and_tokenizer` — no
-per-family branch.
+Pretrained checkpoints use AutoModelForCausalLM by default. Inkling LoRA
+uses the native conditional generation class and explicit placement.
 """
 
 from __future__ import annotations
@@ -594,15 +593,29 @@ def load_pretrained_model(
     return model, tokenizer
 
 
+INKLING_BASE = "thinkingmachines/Inkling-2-Mini-Base"
+
+
+@dataclass(frozen=True)
+class LoraConfig:
+    rank: int = 8
+    alpha: int = 16
+    dropout: float = 0.0
+
+    def validate(self) -> None:
+        if any(type(x) is not int or x <= 0 for x in (self.rank, self.alpha)):
+            raise ValueError("LoRA rank and alpha must be positive integers")
+        if not 0 <= self.dropout < 1:
+            raise ValueError("LoRA dropout must be in [0, 1)")
+
+
 @dataclass(frozen=True)
 class PretrainedLmConfig:
     """Identity of an off-the-shelf pretrained causal LM for fine-tuning.
 
     ``model_name`` is a Hub id (e.g. ``EleutherAI/pythia-160m``) or a local
-    checkpoint path (e.g. an Alien Ink ``output/train/<run>`` directory). Loading
-    goes through ``AutoModelForCausalLM`` and the model's serialized config —
-    no per-family architecture branch — so Pythia, SmolLM2, Qwen, and Alien
-    Ink checkpoints all load the same way.
+    checkpoint path (e.g. an Alien Ink ``output/train/<run>`` directory). Set
+    ``lora`` to opt into the experimental Inkling recipe.
     """
 
     model_name: str
@@ -611,11 +624,18 @@ class PretrainedLmConfig:
     attention_implementation: AttentionImplementation = "sdpa"
     use_cache: bool = False
     trust_remote_code: bool = False
+    lora: LoraConfig | None = None
 
     def resolved_tokenizer_name(self) -> str:
         return self.tokenizer_name or self.model_name
 
     def validate(self) -> None:
+        if self.lora is not None:
+            self.lora.validate()
+            if self.model_name != INKLING_BASE or self.tokenizer_name or self.trust_remote_code:
+                raise ValueError("LoRA requires native Inkling 2 Mini Base and its tokenizer")
+            if self.use_cache or self.attention_implementation != "eager":
+                raise ValueError("Inkling requires eager attention and use_cache=False")
         if not self.model_name.strip():
             raise ValueError("model_name must be a non-empty string")
         if self.tokenizer_name is not None and not self.tokenizer_name.strip():
@@ -648,6 +668,10 @@ def load_hub_model_and_tokenizer(
     only when the tokenizer outgrows the checkpoint's embedding table.
     """
     config.validate()
+    if config.lora is not None:
+        from alien_ink.hf.inkling import load_inkling
+
+        return load_inkling(config.lora)
     if verbose:
         step(f"Loading tokenizer ({config.resolved_tokenizer_name()})...", logger=log)
     tokenizer = load_tokenizer(config.resolved_tokenizer_name())

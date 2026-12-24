@@ -297,6 +297,11 @@ def load_model_for_eval(
     """Resolve the run checkpoint and load it for greedy evaluation."""
     model_path = find_checkpoint_path(manifest.output_dir())
     if isinstance(manifest.model, PretrainedLmConfig):
+        if manifest.model.lora is not None:
+            from alien_ink.hf.inkling import load_inkling
+
+            model, tokenizer = load_inkling(manifest.model.lora, model_path)
+            return model, tokenizer, model_path
         step(f"Loading model from {model_path}...", logger=log)
         tokenizer = load_tokenizer(model_path)
         model = AutoModelForCausalLM.from_pretrained(str(model_path))

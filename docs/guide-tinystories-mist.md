@@ -125,3 +125,28 @@ loss minus the baseline, percentage of parameters saved, and training time
 divided by baseline training time. Each row includes trainer runtime and
 wall time for that run including setup and saving. The short check stays
 within warmup and is only useful for verifying the pipeline.
+
+## Extended looped 4×2 run
+
+With the same tokenizer prepared, preview or launch a single 731K model from scratch.
+
+```bash
+./bin/xperiment-tinystories-looped-extended-mist.py --dry-run
+./bin/xperiment-tinystories-looped-extended-mist.py
+```
+
+The launcher runs in the background with W&B enabled. Use `--foreground` for
+interactive execution, `--no-wandb` for local reporting or `--train-samples N`
+to change the training prefix. Stop a background run with `kill -INT <PID>`.
+
+Two epochs over the first 1.9 million stories give roughly 849 million tokens.
+Allow about three hours including preparation on Mist, based on the earlier
+4×2 run at 84,000 tokens/s. Actual duration depends on throughput and caching.
+
+The same seeded 1,000-story validation sample is evaluated about five times
+per epoch. Compare against the December 22 comparison's 4×2 loss of 2.5788
+and corresponding perplexity of 13.18. Lower is better for both.
+Perplexity is the exponential of validation loss. Both appear live in the
+log and W&B and in a timestamped CSV under `output/logs/` on completion.
+The final row measures the last training step. The run directory under
+`output/train/` holds the model with the lowest validation loss.

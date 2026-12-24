@@ -4,8 +4,8 @@ The daily commands: setup, running zdeck programs, completions, and evals.
 
 Alien Ink does local GPU training on Mist (RTX 3070, ~8 GB) in two stages:
 from-scratch pretraining (`pre`) of **GPT-2**, **GPT-NeoX**, **Pythia**,
-**Llama/SmolLM2**, and **Gemma** architectures, and full-parameter fine-tuning
-(`sft`) of pretrained checkpoints. Corpora: WikiText-103, English Wikipedia,
+**Llama/SmolLM2**, and **Gemma** architectures, and supervised fine-tuning
+(`sft`) of pretrained checkpoints, including [Inkling LoRA](guide-inkling-mist.md). Corpora: WikiText-103, English Wikipedia,
 C4, and geo-us-states — as a stream, a materialized subset, or a complete
 materialized split.
 

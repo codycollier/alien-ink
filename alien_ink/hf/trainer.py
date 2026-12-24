@@ -110,6 +110,7 @@ class CausalLmTrainerConfig:
 
     explicit_intervals: tuple[str, ...] = ()
     count_non_padding_tokens: bool = False
+    eval_perplexity: bool = False
 
     def uses_epochs(self) -> bool:
         """True when length is controlled by ``num_train_epochs``."""
@@ -307,6 +308,12 @@ def best_model_metric(eval_dataset) -> str:
     return "eval_loss"
 
 
+class OffloadTrainingArguments(TrainingArguments):
+    @property
+    def place_model_on_device(self) -> bool:
+        return False
+
+
 def resolve_loader_settings(
     config: CausalLmTrainerConfig, device: str, *, ordered: bool = False
 ) -> CausalLmTrainerConfig:
@@ -327,6 +334,7 @@ def build_training_arguments(
     *,
     has_eval: bool,
     metric_for_best_model: str = "eval_loss",
+    offloaded: bool = False,
 ) -> TrainingArguments:
     """Map ``CausalLmTrainerConfig`` onto HF ``TrainingArguments``."""
     config.validate()
@@ -392,6 +400,9 @@ def build_training_arguments(
     counter = TrainingArguments.__dataclass_fields__.get("include_num_input_tokens_seen")
     if config.count_non_padding_tokens and counter and counter.default == "no":
         args["include_num_input_tokens_seen"] = "non_padding"
+    if offloaded:
+        args.update(save_only_model=True, load_best_model_at_end=False)
+        return OffloadTrainingArguments(**args)
     return TrainingArguments(**args)
 
 
@@ -444,7 +455,24 @@ class ModuleKeyedTrainer(Trainer):
     ``from_pretrained`` loads either format.
     """
 
+    eval_perplexity = False
+
+    def log(self, logs, *args, **kwargs):
+        if self.eval_perplexity and "eval_loss" in logs:
+            loss = logs["eval_loss"]
+            if not math.isfinite(loss):
+                raise ValueError(f"Non-finite validation loss: {loss}")
+            logs["eval_perplexity"] = math.exp(loss)
+        super().log(logs, *args, **kwargs)
+
     def _save(self, output_dir=None, state_dict=None) -> None:
+        if isinstance(self.args, OffloadTrainingArguments):
+            from alien_ink.hf.inkling import save_adapter
+
+            path = Path(output_dir or self.args.output_dir)
+            save_adapter(self.model, path, self.state.global_step)
+            self.processing_class.save_pretrained(path)
+            return
         original = self.model.save_pretrained
 
         def save_pretrained(*args, **kwargs):
@@ -552,10 +580,18 @@ def build_causal_lm_trainer(
     selection and early stopping).
     """
     has_eval = has_eval_examples(eval_dataset)
+    callbacks = build_trainer_callbacks(config, has_eval=has_eval)
+    model_type = getattr(getattr(model, "config", None), "model_type", None)
+    inkling = model_type == "inkling2_loop" and bool(getattr(model, "hf_device_map", None))
+    if inkling:
+        from alien_ink.hf.inkling import StepTimer
+
+        callbacks.append(StepTimer())
     args = build_training_arguments(
         config,
         has_eval=has_eval,
         metric_for_best_model=best_model_metric(eval_dataset),
+        offloaded=inkling,
     )
     if not has_eval:
         eval_arg = None
@@ -563,15 +599,17 @@ def build_causal_lm_trainer(
         eval_arg = dict(eval_dataset)
     else:
         eval_arg = eval_dataset
-    return ModuleKeyedTrainer(
+    trainer = ModuleKeyedTrainer(
         model=model,
         args=args,
         train_dataset=train_dataset,
         eval_dataset=eval_arg,
         processing_class=tokenizer,
         data_collator=build_lm_data_collator(tokenizer),
-        callbacks=build_trainer_callbacks(config, has_eval=has_eval),
+        callbacks=callbacks,
     )
+    trainer.eval_perplexity = config.eval_perplexity
+    return trainer
 
 
 def save_model_and_tokenizer(trainer: Trainer, tokenizer, output_dir: Path) -> None:

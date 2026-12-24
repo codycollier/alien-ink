@@ -41,6 +41,7 @@ Homepage = "https://pypi.org/project/alien-ink/"
 Repository = "https://github.com/codycollier/alien-ink"
 
 [project.optional-dependencies]
+inkling = ["transformers==5.27.1", "peft==0.22.0"]
 test = [
     "pytest",
 ]

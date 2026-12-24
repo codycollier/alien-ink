@@ -1,10 +1,4 @@
-"""Full-parameter supervised fine-tuning of pretrained causal LMs.
-
-Full-parameter training of an off-the-shelf Hugging Face checkpoint (or a
-local Alien Ink output dir). SFT accepts either packed Hub text or supervised
-prompt/completion JSON with an explicit prompt-loss mask. No adapters or
-quantization: optimizer state and gradient flow stay visible and debuggable.
-"""
+"""Supervised fine-tuning of pretrained language models."""
 
 from __future__ import annotations
 
@@ -37,7 +31,7 @@ __all__ = ["SftConfig", "finetune"]
 
 @dataclass(frozen=True)
 class SftConfig:
-    """Composable config for full-parameter fine-tuning of a pretrained LM.
+    """Composable config for fine-tuning of a pretrained LM.
 
     ``data`` is either packed Hub text or supervised prompt/completion JSON;
     ``model`` names the pretrained checkpoint to start from.
@@ -58,6 +52,11 @@ class SftConfig:
         self.data.validate()
         self.model.validate()
         self.trainer.validate()
+        if self.model.lora is not None:
+            if not isinstance(self.data, CompletionDataConfig) or self.data.loss_on_prompt:
+                raise ValueError("Inkling requires completion-only training")
+            if self.trainer.gradient_checkpointing or self.trainer.torch_compile:
+                raise ValueError("Disable gradient checkpointing and compilation for Inkling")
 
 
 def log_sft_banner(
@@ -144,7 +143,7 @@ def finetune(
     )
     detail(
         f"trainable params: {model_size.trainable_params:,} / "
-        f"{model_size.total_params:,} ({trainable_pct:.1f}%)",
+        f"{model_size.total_params:,} ({trainable_pct:.4g}%)",
         logger=log,
     )
 

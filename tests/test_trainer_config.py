@@ -184,6 +184,7 @@ def test_build_training_arguments_speed_knobs(monkeypatch, tmp_path: Path):
         lambda **_kwargs: ("cuda", False, True),
     )
     monkeypatch.setattr(training_args_mod, "is_torch_tf32_available", lambda: True)
+    monkeypatch.setattr(training_args_mod, "is_torch_bf16_gpu_available", lambda: True, raising=False)
     cfg = CausalLmTrainerConfig(
         output_dir=tmp_path / "out",
         max_steps=100,

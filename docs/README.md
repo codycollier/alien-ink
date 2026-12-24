@@ -7,7 +7,7 @@ Alien Ink trains small causal language models on Mist (a local RTX 3070,
 hardware, wandb, schedule — archived as a program in the zdeck
 (`alien_ink/zdeck/`). Two stages exist today: `pre` (from-scratch pretraining
 of GPT-2, GPT-Neo, GPT-NeoX, Pythia, Llama/SmolLM2, and Gemma architectures) and `sft`
-(full-parameter fine-tuning of pretrained checkpoints).
+(full-parameter fine-tuning or experimental Inkling LoRA).
 
 ## Doc types
 
@@ -26,6 +26,7 @@ of GPT-2, GPT-Neo, GPT-NeoX, Pythia, Llama/SmolLM2, and Gemma architectures) and
 | [RTX 3070 training](guide-rtx-3070-training.md) | Mist playbook — batch/accumulation settings per family, benchmark discipline |
 | [Pythia on Mist](guide-pythia-chinchilla-mist.md) | OOM-safe Pythia options and Chinchilla token/step budgets for the RTX 3070 |
 | [TinyStories on Mist](guide-tinystories-mist.md) | Shared tokenizer, three GPT-Neo runs, GPU smoke check, and comparison |
+| [Inkling LoRA on Mist](guide-inkling-mist.md) | Local adapter training, hardware smoke test and greedy evaluation |
 
 ## References
 
