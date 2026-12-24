@@ -9,6 +9,8 @@ import pytest
 from alien_ink.com.device import AcceleratorInfo
 from alien_ink.com.env import EnvConfig
 from alien_ink.hf import pretrain, runtime, sft, trainer
+from alien_ink.hf.completion import CompletionDataConfig
+from alien_ink.hf.manifest import ScheduleConfig
 from alien_ink.hf.ds import HubTextSource, PretrainDataConfig
 from alien_ink.hf.metrics import ModelSize
 from alien_ink.hf.model import PretrainedLmConfig
@@ -52,7 +54,8 @@ def test_training_entrypoint_artifacts_and_reporting(
     seeds, reporting_dirs, events = [], [], []
     monkeypatch.setattr(runtime, "set_seed", seeds.append)
     monkeypatch.setattr(runtime, "set_wandb_dir", reporting_dirs.append)
-    monkeypatch.setattr(trainer, "push_summary_to_wandb", lambda summary: None)
+    pushed = []
+    monkeypatch.setattr(trainer, "push_summary_to_wandb", pushed.append)
 
     @contextmanager
     def reporting(**kw):
@@ -67,12 +70,21 @@ def test_training_entrypoint_artifacts_and_reporting(
 
     class FakeTrainer:
         def __init__(self, **kw):
-            self.args = kw["config"]
-            self.state = SimpleNamespace(global_step=0)
+            config = kw["config"]
+            self.args = SimpleNamespace(
+                output_dir=config.output_dir,
+                include_num_input_tokens_seen="non_padding" if config.count_non_padding_tokens else "no",
+            )
+            self.state = SimpleNamespace(global_step=2, num_input_tokens_seen=30)
+
+        def add_callback(self, callback):
+            self.callback = callback
 
         def train(self, *, resume_from_checkpoint):
             assert resume_from_checkpoint == "checkpoint-2"
+            self.callback.on_train_begin(self.args, self.state, None)
             self.state.global_step = 3
+            self.state.num_input_tokens_seen = 42
             if fails:
                 raise error
             return SimpleNamespace(metrics={"train_runtime": 1.0}, training_loss=0.5)
@@ -98,14 +110,21 @@ def test_training_entrypoint_artifacts_and_reporting(
     monkeypatch.setattr(
         runtime, "build_causal_lm_trainer", lambda **kw: FakeTrainer(**kw)
     )
-    data = PretrainDataConfig(source=HubTextSource(dataset="fake/text"), block_size=8)
+    data = PretrainDataConfig(
+        source=HubTextSource(dataset="fake/text"), block_size=8, mode="complete"
+    )
+    schedule = ScheduleConfig(max_steps=-1, logging_steps=7)
     trainer_config = CausalLmTrainerConfig(
-        output_dir=tmp_path, max_steps=10, warmup_steps=0
+        output_dir=tmp_path, max_steps=-1, logging_steps=7, explicit_intervals=("logging_steps",)
     )
     if stage == "pre":
         config = pretrain.PretrainConfig(data=data, trainer=trainer_config)
         entrypoint = pretrain.pretrain
     else:
+        path = tmp_path / "completion.json"
+        path.write_text("[]")
+        data = CompletionDataConfig(train_path=str(path), max_length=32)
+        monkeypatch.setattr(sft, "prepare_completion_datasets", lambda *args: ([{}], [{}]))
         config = sft.SftConfig(
             data=data,
             model=PretrainedLmConfig(model_name="fake/model"),
@@ -119,6 +138,7 @@ def test_training_entrypoint_artifacts_and_reporting(
         wandb_name="resolved-name",
         resume_from_checkpoint="checkpoint-2",
         env_files=(),
+        extra_configs={"schedule": schedule},
     )
     if fails:
         with pytest.raises(RuntimeError) as raised:
@@ -135,12 +155,19 @@ def test_training_entrypoint_artifacts_and_reporting(
         "trainable_params": 10,
         "non_embedding_params": 8,
     }
+    assert payload["schedule"]["eval_steps"] is None
+    for key, value in (("logging_steps", 7), ("eval_steps", 1), ("save_steps", 1)):
+        assert payload["trainer"][key] == events[0][1]["config"][f"trainer.{key}"] == value
     assert payload["trainer"]["run_name"] == "resolved-name"
     assert payload["trainer"]["report_to"] == ("wandb" if enabled else "none")
     assert summary["status"] == ("failed" if fails else "completed")
     if stage == "sft":
+        assert summary["token_count_source"] == "non_padding"
+        assert summary["tokens_trained"] == 42
+        assert summary["session_tokens"] == 12
         assert payload["model"]["model_name"] == "fake/model"
     else:
+        assert summary["token_count_source"] == "estimated"
         assert "arch" in payload
     assert (tmp_path / "model.saved").exists() is not fails
     assert (tmp_path / "tokenizer.saved").exists() is not fails
@@ -148,6 +175,7 @@ def test_training_entrypoint_artifacts_and_reporting(
     assert reporting_dirs == ([tmp_path] if enabled else [])
     assert events[0][1]["enabled"] is enabled
     assert events[-1][0] == "exit"
+    assert len(pushed) == int(enabled)
 
 
 def test_moved_helpers_keep_compatibility_imports():
@@ -163,3 +191,22 @@ def test_moved_helpers_keep_compatibility_imports():
         "build_completion_eval_dataset",
     ):
         assert getattr(eval, name) is getattr(completion, name)
+
+
+def test_loader_policy_with_simulated_cuda(tmp_path):
+    from alien_ink.hf.curriculum import Curriculum, CurriculumPhase
+    from alien_ink.hf.ds import c4_english, wikipedia_english, wikipedia_english_subset
+
+    config = CausalLmTrainerConfig(
+        output_dir=tmp_path, dataloader_num_workers=4,
+        dataloader_prefetch_factor=2, dataloader_persistent_workers=True,
+    )
+    independent = c4_english()
+    curriculum = Curriculum(phases=(CurriculumPhase(data=independent, steps=2),))
+    for data in (wikipedia_english(), curriculum):
+        effective = runtime.effective_loader_config(config, data, "cuda")
+        assert effective.dataloader_num_workers == 0
+        assert effective.dataloader_prefetch_factor is None
+        assert not effective.dataloader_persistent_workers
+    for data in (independent, wikipedia_english_subset()):
+        assert runtime.effective_loader_config(config, data, "cuda") == config

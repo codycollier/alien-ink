@@ -157,11 +157,14 @@ def test_build_training_arguments_epoch_strategy(monkeypatch, tmp_path: Path):
         output_dir=tmp_path / "out",
         max_steps=-1,
         num_train_epochs=3,
+        count_non_padding_tokens=True,
         logging_steps=10,
         eval_steps=20,
         save_steps=100,
     )
     args = trainer_mod.build_training_arguments(cfg, has_eval=True)
+    if int(transformers.__version__.split(".")[0]) >= 5:
+        assert args.include_num_input_tokens_seen == "non_padding"
     assert args.max_steps == -1
     assert args.num_train_epochs == 3
     # Epoch runs use step cadence (applied earlier) so mid-epoch evals work.

@@ -161,3 +161,22 @@ def test_save_run_config_and_summary(tmp_path: Path):
     text = path.read_text(encoding="utf-8")
     assert '"status": "interrupted"' in text
     assert '"tokens_trained": 384' in text
+
+
+def test_resumed_completion_counts_and_estimated_fallback():
+    kwargs = dict(
+        run_name="test", run_label="test", status="completed",
+        global_step=5, start_global_step=3, max_steps=5,
+        tokens_per_step=100, train_runtime_sec=2, train_loss=None,
+        model_size=ModelSize(10, 10, 8), accelerator=_accel(),
+    )
+    measured = build_run_summary(**kwargs, start_tokens=110, input_tokens=180)
+    assert measured.token_count_source == "non_padding"
+    assert (measured.tokens_trained, measured.session_tokens) == (180, 70)
+    assert measured.tokens_per_sec == 35
+    assert measured.session_flops == 6 * 8 * 70
+
+    for start in (None, 0, 200):
+        fallback = build_run_summary(**kwargs, start_tokens=start, input_tokens=180)
+        assert fallback.token_count_source == "estimated"
+        assert (fallback.tokens_trained, fallback.session_tokens) == (500, 200)

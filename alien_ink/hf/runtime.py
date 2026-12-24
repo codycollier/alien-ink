@@ -23,11 +23,16 @@ from alien_ink.com.wb import (
     set_wandb_dir,
     wandb_run,
 )
+from alien_ink.hf.completion import CompletionDataConfig
+from alien_ink.hf.curriculum import Curriculum
+from alien_ink.hf.ds import PretrainDataConfig, uses_prefix_holdout
 from alien_ink.hf.metrics import ModelSize, build_run_config_payload, save_run_config
 from alien_ink.hf.trainer import (
     CausalLmTrainerConfig,
+    apply_epoch_cadence,
     build_causal_lm_trainer,
     reporting_disabled,
+    resolve_loader_settings,
     tokens_per_optimizer_step,
     train_and_save,
 )
@@ -143,6 +148,17 @@ def log_training_banner(
     return accel, tps
 
 
+def effective_loader_config(config: CausalLmTrainerConfig, data, device: str):
+    """Keep ordered streams in one process so workers cannot repartition them."""
+    holdout = (
+        isinstance(data, PretrainDataConfig)
+        and data.mode == "stream"
+        and uses_prefix_holdout(data)
+    )
+    ordered = isinstance(data, Curriculum) or holdout
+    return resolve_loader_settings(config, device, ordered=ordered)
+
+
 def run_training(
     *,
     model,
@@ -150,6 +166,7 @@ def run_training(
     train_dataset,
     eval_dataset,
     config: CausalLmTrainerConfig,
+    data: PretrainDataConfig | CompletionDataConfig | Curriculum,
     log_configs: Mapping[str, Any],
     run_label: str,
     title: str,
@@ -160,6 +177,15 @@ def run_training(
     want_wandb: bool,
 ):
     """Persist run configuration, build the trainer, and train under reporting."""
+    config = effective_loader_config(config, data, accel.device)
+    if isinstance(data, CompletionDataConfig):
+        config = replace(config, count_non_padding_tokens=True)
+    if config.uses_epochs():
+        config = apply_epoch_cadence(
+            config, num_train_examples=len(train_dataset), world_size=accel.world_size
+        )
+    config.validate()
+    log_configs = {**log_configs, "trainer": config}
     config_payload = build_run_config_payload(
         run_label=run_label,
         run_name=config.run_name,
@@ -204,6 +230,7 @@ def run_training(
     ):
         return train_and_save(
             trainer=trainer,
+            want_wandb=want_wandb,
             tokenizer=tokenizer,
             output_dir=config.output_dir,
             resume_from_checkpoint=config.resume_from_checkpoint,

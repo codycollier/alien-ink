@@ -11,6 +11,8 @@ per-family branch.
 
 from __future__ import annotations
 
+import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -504,18 +506,45 @@ def build_model_and_tokenizer(
     return model, tokenizer
 
 
+def _nonempty_file(path: Path) -> bool:
+    return path.is_file() and path.stat().st_size > 0
+
+
+def _has_weights(path: Path) -> bool:
+    for config, names in (
+        ("config.json", ("model.safetensors", "pytorch_model.bin")),
+        ("adapter_config.json", ("adapter_model.safetensors", "adapter_model.bin")),
+    ):
+        try:
+            if not isinstance(json.loads((path / config).read_text()), dict):
+                continue
+        except (OSError, ValueError):
+            continue
+        for name in names:
+            if _nonempty_file(path / name):
+                return True
+            index = path / f"{name}.index.json"
+            if index.is_file():
+                try:
+                    shards = json.loads(index.read_text())["weight_map"].values()
+                    if shards and all(_nonempty_file(path / shard) for shard in shards):
+                        return True
+                except (OSError, ValueError, AttributeError, KeyError, TypeError):
+                    continue
+    return False
+
+
 def resolve_checkpoint_path(output_dir: Path) -> Path:
-    """Prefer a final save under ``output_dir``, else the latest ``checkpoint-*``."""
-    if (output_dir / "config.json").exists():
+    """Prefer a final save, then the highest complete numeric checkpoint."""
+    if _has_weights(output_dir):
         return output_dir
-
-    checkpoints = sorted(
-        output_dir.glob("checkpoint-*"),
-        key=lambda path: int(path.name.rsplit("-", 1)[-1]),
+    candidates = (
+        path for path in output_dir.glob("checkpoint-*")
+        if re.fullmatch(r"checkpoint-[0-9]+", path.name) and path.is_dir()
     )
-    if checkpoints:
-        return checkpoints[-1]
-
+    for path in sorted(candidates, key=lambda p: int(p.name.removeprefix("checkpoint-")), reverse=True):
+        if _has_weights(path):
+            return path
     raise FileNotFoundError(f"No trained model found under {output_dir}.")
 
 

@@ -40,21 +40,32 @@ python alien_ink/zdeck/sft_pythia-160m_geo_mist.py          # SFT pythia-160m on
 ./bin/mist-train-baseline-perf.sh pythia                   # Pythia-160M
 ```
 
-Or background one with `./bin/pretrain-mist.sh` (edit the script to select a
-module). Checkpoints land under `output/train/<run_name>/`.
+The background launchers default to the Gemma performance baseline and the
+Pythia-410M geography sentence fine-tune. Use `--zdeck` to select a manifest
+by short name, module, or file path. Add `--dry-run` to preview the target and
+log path without starting training.
+
+```bash
+./bin/mist-train-pretrain-general.sh --zdeck pre_gpt-2_wikitext_5k_mist --dry-run
+./bin/mist-train-finetune-general.sh --dry-run
+```
+
+Checkpoints land under `output/train/<run_name>/`. Discovery prefers a final
+save, then the highest numbered checkpoint with matching configuration and
+weights. Sharded saves need every file listed in the weight index.
 
 ## Completions and evals
 
 Interactive completions against a checkpoint:
 
 ```bash
-./bin/model-chat-mist.py pre_gpt-2_wikitext_5k_mist
+./bin/mist-chat-with-model.py pre_gpt-2_wikitext_5k_mist
 ```
 
 Score a checkpoint against an external eval JSON (prompt/completion pairs):
 
 ```bash
-./bin/model-eval-mist.py sft_pythia-160m_geo_mist --evals /path/to/eval.json
+./bin/mist-eval-model-general.py sft_pythia-160m_geo_mist --evals /path/to/eval.json
 ```
 
 ## Manifest composition

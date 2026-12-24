@@ -202,6 +202,7 @@ def pretrain(
         train_dataset=train_dataset,
         eval_dataset=eval_dataset,
         config=config.trainer,
+        data=config.data,
         log_configs=log_configs,
         run_label=run_label,
         title=title,

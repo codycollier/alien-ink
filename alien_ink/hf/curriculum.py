@@ -26,8 +26,7 @@ from dataclasses import dataclass, replace
 from datasets import Dataset, IterableDataset, concatenate_datasets
 
 from alien_ink.com.log import blank, detail, get_logger, step
-from alien_ink.hf.ds import PretrainDataConfig, load_train_eval
-from alien_ink.hf.tok import tokenize_and_chunk
+from alien_ink.hf.ds import PretrainDataConfig, load_train_eval, prepare_blocks
 
 log = get_logger("hf.curriculum")
 
@@ -197,14 +196,7 @@ def _phase_blocks(
     verbose: bool,
 ):
     train_raw, _ = load_train_eval(_phase_train_config(phase.data), verbose=verbose)
-    return tokenize_and_chunk(
-        train_raw,
-        tokenizer,
-        block_size=phase.data.block_size,
-        text_column=phase.data.source.text_column,
-        respect_document_boundaries=phase.data.respect_document_boundaries,
-        num_proc=phase.data.tokenizer_num_proc,
-    )
+    return prepare_blocks(phase.data, train_raw, tokenizer)
 
 
 def _eval_blocks(
@@ -221,14 +213,7 @@ def _eval_blocks(
             data.completion_eval_path, tokenizer, max_samples=data.max_eval_samples
         )
     _, eval_raw = load_train_eval(data, verbose=verbose)
-    eval_dataset = tokenize_and_chunk(
-        eval_raw,
-        tokenizer,
-        block_size=data.block_size,
-        text_column=(data.eval_source or data.source).text_column,
-        respect_document_boundaries=data.respect_document_boundaries,
-        num_proc=data.tokenizer_num_proc,
-    )
+    eval_dataset = prepare_blocks(data, eval_raw, tokenizer, evaluation=True)
     if len(eval_dataset) == 0:
         raise ValueError(
             f"eval set {name!r} produced no blocks; "

@@ -246,10 +246,30 @@ python -m alien_ink.zdeck.pre_gemma_c4_5k_mist
 Or in the background on Mist:
 
 ```bash
-./bin/pretrain-mist.sh   # edit the script to select a zdeck module
+./bin/mist-train-pretrain-general.sh --zdeck pre_gemma_c4_5k_mist
 ```
 
 ---
+
+## Effective settings and token counts
+
+For manifest runs, `run_config.json` and enabled W&B reporting retain the
+requested `schedule` and `hardware` alongside the effective `trainer` settings.
+Epoch runs derive omitted intervals from the prepared dataset and keep explicit
+intervals. Save intervals must be multiples of evaluation intervals.
+
+Curricula and streams that reserve a shuffled prefix for evaluation use zero
+loader workers. This preserves phase order and keeps held-out rows out of
+training. Prefetch and persistent workers are disabled in these cases.
+Materialized datasets and streams with independent evaluation data retain
+their configured CUDA workers.
+
+In `run_summary.json`, `token_count_source` is `non_padding` when Trainer
+tracks completion input tokens, including prompt tokens. On resume,
+`session_tokens` excludes tokens already counted in the checkpoint.
+If the counter or its resume baseline is unavailable, `estimated` indicates
+step counts multiplied by the configured tokens per optimizer step.
+Throughput and session FLOPs use the same session count.
 
 ## Adding a new training program
 
@@ -258,7 +278,7 @@ Or in the background on Mist:
 3. Set `data` to a `PretrainDataConfig` (or factory like `wikitext_103()`) pointing at your corpus.
 4. Set `model.family` and `model.tokenizer_name` to match.
 5. Ensure `data.block_size ≤ model.n_positions`.
-6. Run `python -m alien_ink.zdeck.your_program` and complete `./bin/model-chat-mist.py your_program` when checkpoints exist.
+6. Run `python -m alien_ink.zdeck.your_program` and complete `./bin/mist-chat-with-model.py your_program` when checkpoints exist.
 
 For a new Hub corpus, define a `HubTextSource` with the correct `text_column`
 name — most text datasets use `"text"`, but always verify on the Hub dataset

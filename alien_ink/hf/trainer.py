@@ -31,6 +31,8 @@ from alien_ink.hf.metrics import (
 )
 from alien_ink.com.log import blank, detail, get_logger, step
 
+from alien_ink.hf.validation import validate_cadence, validate_hardware, validate_schedule
+
 log = get_logger("hf.trainer")
 
 __all__ = [
@@ -106,125 +108,29 @@ class CausalLmTrainerConfig:
     report_to: str = "wandb"
     resume_from_checkpoint: str | Path | bool | None = None
 
+    explicit_intervals: tuple[str, ...] = ()
+    count_non_padding_tokens: bool = False
+
     def uses_epochs(self) -> bool:
         """True when length is controlled by ``num_train_epochs``."""
         return self.max_steps < 0
 
     def validate(self) -> None:
-        if self.max_steps == 0 or self.max_steps < -1:
-            raise ValueError(
-                f"max_steps must be >= 1 or -1 (epoch mode), got {self.max_steps}"
-            )
-        if self.uses_epochs() and self.num_train_epochs <= 0:
-            raise ValueError(
-                "num_train_epochs must be > 0 when max_steps=-1, "
-                f"got {self.num_train_epochs}"
-            )
-        if not self.uses_epochs() and self.num_train_epochs <= 0:
-            raise ValueError(f"num_train_epochs must be > 0, got {self.num_train_epochs}")
-        if self.per_device_train_batch_size < 1:
-            raise ValueError(
-                "per_device_train_batch_size must be >= 1, "
-                f"got {self.per_device_train_batch_size}"
-            )
-        if self.per_device_eval_batch_size < 1:
-            raise ValueError(
-                "per_device_eval_batch_size must be >= 1, "
-                f"got {self.per_device_eval_batch_size}"
-            )
-        if self.gradient_accumulation_steps < 1:
-            raise ValueError(
-                "gradient_accumulation_steps must be >= 1, "
-                f"got {self.gradient_accumulation_steps}"
-            )
-        if self.learning_rate <= 0:
-            raise ValueError(f"learning_rate must be > 0, got {self.learning_rate}")
-        if self.warmup_steps is not None and self.warmup_steps < 0:
-            raise ValueError(f"warmup_steps must be >= 0, got {self.warmup_steps}")
-        if self.warmup_ratio is not None and not 0.0 <= self.warmup_ratio < 1.0:
-            raise ValueError(
-                f"warmup_ratio must be in [0, 1), got {self.warmup_ratio}"
-            )
-        if self.warmup_steps is not None and self.warmup_ratio is not None:
-            raise ValueError("set only one of warmup_steps and warmup_ratio")
-        if (
-            not self.uses_epochs()
-            and self.warmup_steps is not None
-            and self.warmup_steps > self.max_steps
-        ):
-            raise ValueError(
-                f"warmup_steps ({self.warmup_steps}) cannot exceed "
-                f"max_steps ({self.max_steps})"
-            )
-        if self.weight_decay < 0:
-            raise ValueError(f"weight_decay must be >= 0, got {self.weight_decay}")
-        if self.max_grad_norm <= 0:
-            raise ValueError(f"max_grad_norm must be > 0, got {self.max_grad_norm}")
+        validate_hardware(self)
+        validate_schedule(self)
+        validate_cadence({
+            "logging_steps": self.logging_steps,
+            "eval_steps": self.eval_steps,
+            "save_steps": self.save_steps,
+        })
+        if self.data_seed < 0:
+            raise ValueError(f"data_seed must be >= 0, got {self.data_seed}")
         for name, value in (
             ("adam_beta1", self.adam_beta1),
             ("adam_beta2", self.adam_beta2),
         ):
             if not 0.0 <= value < 1.0:
                 raise ValueError(f"{name} must be in [0, 1), got {value}")
-        for name, value in (
-            ("logging_steps", self.logging_steps),
-            ("eval_steps", self.eval_steps),
-            ("save_steps", self.save_steps),
-            ("save_total_limit", self.save_total_limit),
-        ):
-            if value < 1:
-                raise ValueError(f"{name} must be >= 1, got {value}")
-        if self.save_steps % self.eval_steps != 0:
-            raise ValueError("save_steps must be a multiple of eval_steps")
-        if self.early_stopping_patience < 0:
-            raise ValueError(
-                "early_stopping_patience must be >= 0, "
-                f"got {self.early_stopping_patience}"
-            )
-        stop_fields = (
-            self.stop_loss_metric,
-            self.stop_loss_threshold,
-            self.stop_loss_patience or None,
-        )
-        if any(value is not None for value in stop_fields) and not all(
-            value is not None for value in stop_fields
-        ):
-            raise ValueError(
-                "stop_loss_metric, stop_loss_threshold, and positive "
-                "stop_loss_patience must be set together"
-            )
-        if self.stop_loss_metric is not None and not self.stop_loss_metric.strip():
-            raise ValueError("stop_loss_metric must be a non-empty string")
-        if self.stop_loss_threshold is not None and self.stop_loss_threshold < 0:
-            raise ValueError(
-                f"stop_loss_threshold must be >= 0, got {self.stop_loss_threshold}"
-            )
-        if self.stop_loss_patience < 0:
-            raise ValueError(
-                f"stop_loss_patience must be >= 0, got {self.stop_loss_patience}"
-            )
-        if self.seed < 0:
-            raise ValueError(f"seed must be >= 0, got {self.seed}")
-        if self.data_seed < 0:
-            raise ValueError(f"data_seed must be >= 0, got {self.data_seed}")
-        if self.dataloader_num_workers < 0:
-            raise ValueError(
-                f"dataloader_num_workers must be >= 0, got {self.dataloader_num_workers}"
-            )
-        if (
-            self.dataloader_prefetch_factor is not None
-            and self.dataloader_prefetch_factor < 1
-        ):
-            raise ValueError(
-                "dataloader_prefetch_factor must be >= 1 when set, "
-                f"got {self.dataloader_prefetch_factor}"
-            )
-        if self.dataloader_persistent_workers and self.dataloader_num_workers < 1:
-            raise ValueError(
-                "dataloader_persistent_workers requires dataloader_num_workers >= 1"
-            )
-        if not self.optim.strip():
-            raise ValueError("optim must be a non-empty string")
 
 
 def tokens_per_optimizer_step(
@@ -316,11 +222,19 @@ def apply_epoch_cadence(
         world_size=world_size,
     )
     cadence = epoch_cadence_steps(steps, evals_per_epoch=evals_per_epoch)
+    explicit = config.explicit_intervals
+    for key in explicit:
+        cadence[key] = getattr(config, key)
+    # Trainer requires saves to coincide with evaluations.
+    if "eval_steps" in explicit and "save_steps" not in explicit:
+        interval = cadence["eval_steps"]
+        cadence["save_steps"] = interval * max(1, steps // interval)
+    elif "save_steps" in explicit and "eval_steps" not in explicit:
+        cadence["eval_steps"] = math.gcd(cadence["save_steps"], cadence["eval_steps"])
     detail(
         f"epoch cadence: {steps:,} steps/epoch → "
         f"log every {cadence['logging_steps']}, "
         f"eval every {cadence['eval_steps']} "
-        f"(~{evals_per_epoch}×/epoch incl. epoch end), "
         f"save every {cadence['save_steps']}",
         logger=log,
     )
@@ -393,6 +307,21 @@ def best_model_metric(eval_dataset) -> str:
     return "eval_loss"
 
 
+def resolve_loader_settings(
+    config: CausalLmTrainerConfig, device: str, *, ordered: bool = False
+) -> CausalLmTrainerConfig:
+    if not config.dataloader_num_workers and config.dataloader_prefetch_factor is None:
+        return config
+    if device == "cuda" and not ordered and config.dataloader_num_workers:
+        return config
+    reason = "ordered stream" if ordered else f"{device} loader without workers"
+    detail(f"Disabling loader workers and prefetch ({reason})", logger=log)
+    return replace(
+        config, dataloader_num_workers=0, dataloader_prefetch_factor=None,
+        dataloader_persistent_workers=False,
+    )
+
+
 def build_training_arguments(
     config: CausalLmTrainerConfig,
     *,
@@ -418,7 +347,7 @@ def build_training_arguments(
     else:
         eval_strategy = "steps"
 
-    num_workers = config.dataloader_num_workers if device == "cuda" else 0
+    config = resolve_loader_settings(config, device)
     args: dict[str, Any] = dict(
         output_dir=str(config.output_dir),
         max_steps=config.max_steps,
@@ -452,16 +381,17 @@ def build_training_arguments(
         report_to=report_to,
         run_name=config.run_name,
         dataloader_pin_memory=device == "cuda",
-        dataloader_num_workers=num_workers,
-        dataloader_persistent_workers=(
-            config.dataloader_persistent_workers and num_workers > 0
-        ),
+        dataloader_num_workers=config.dataloader_num_workers,
+        dataloader_persistent_workers=config.dataloader_persistent_workers,
+        dataloader_prefetch_factor=config.dataloader_prefetch_factor,
         seed=config.seed,
         data_seed=config.data_seed,
         remove_unused_columns=False,
     )
-    if config.dataloader_prefetch_factor is not None and num_workers > 0:
-        args["dataloader_prefetch_factor"] = config.dataloader_prefetch_factor
+    # Older Transformers versions expose a boolean that counts padding.
+    counter = TrainingArguments.__dataclass_fields__.get("include_num_input_tokens_seen")
+    if config.count_non_padding_tokens and counter and counter.default == "no":
+        args["include_num_input_tokens_seen"] = "non_padding"
     return TrainingArguments(**args)
 
 
@@ -548,6 +478,7 @@ class SaveImprovementCallback(TrainerCallback):
 class SessionStartCallback(TrainerCallback):
     def on_train_begin(self, args, state, control, **kwargs):
         self.start_global_step = state.global_step
+        self.start_tokens = getattr(state, "num_input_tokens_seen", None)
 
 
 class ConsecutiveLossThresholdCallback(TrainerCallback):
@@ -621,16 +552,6 @@ def build_causal_lm_trainer(
     selection and early stopping).
     """
     has_eval = has_eval_examples(eval_dataset)
-    # Materialized epoch runs: derive log/eval/save from dataset length so we
-    # hit ~5 evals per epoch (including epoch end). Streamed / step-capped runs
-    # already carry an explicit cadence from the manifest.
-    if config.uses_epochs():
-        try:
-            num_examples = len(train_dataset)
-        except TypeError:
-            num_examples = 0
-        if num_examples > 0:
-            config = apply_epoch_cadence(config, num_train_examples=num_examples)
     args = build_training_arguments(
         config,
         has_eval=has_eval,
@@ -680,6 +601,8 @@ def summarize_training(
     train_metrics: dict[str, Any] | None = None,
     train_loss: float | None = None,
     start_global_step: int = 0,
+    start_tokens: int | None = None,
+    want_wandb: bool = False,
 ) -> RunSummary:
     """Build, persist, log, and (if active) push an end-of-run summary."""
     summary = build_run_summary(
@@ -695,11 +618,18 @@ def summarize_training(
         model_size=model_size,
         accelerator=accelerator,
         trainer_metrics=train_metrics,
+        start_tokens=start_tokens,
+        input_tokens=(
+            getattr(trainer.state, "num_input_tokens_seen", None)
+            if getattr(trainer.args, "include_num_input_tokens_seen", None) == "non_padding"
+            else None
+        ),
     )
     blank(logger=log)
     log_run_summary(summary)
     save_run_summary(Path(trainer.args.output_dir), summary)
-    push_summary_to_wandb(summary)
+    if want_wandb:
+        push_summary_to_wandb(summary)
     return summary
 
 
@@ -715,6 +645,7 @@ def train_and_save(
     tokens_per_step: int = 0,
     model_size: ModelSize | None = None,
     accelerator: AcceleratorInfo | None = None,
+    want_wandb: bool = False,
 ) -> tuple[Trainer, RunSummary | None]:
     """Run ``trainer.train()``, save artifacts, and auto-summarize metrics.
 
@@ -767,6 +698,8 @@ def train_and_save(
             accelerator=accelerator,
             train_metrics=train_metrics,
             train_loss=train_loss,
+            want_wandb=want_wandb,
+            start_tokens=getattr(session, "start_tokens", None),
             start_global_step=getattr(session, "start_global_step", 0),
         )
 

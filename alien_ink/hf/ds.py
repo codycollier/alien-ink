@@ -366,16 +366,7 @@ def stream_hub_text(
     trust_remote_code: bool = False,
 ) -> IterableDataset:
     """Open a streaming view of a Hub text split (no materialization)."""
-    kwargs: dict = {
-        "split": source.split,
-        "streaming": True,
-        "trust_remote_code": trust_remote_code,
-    }
-    if source.revision is not None:
-        kwargs["revision"] = source.revision
-    if source.name is not None:
-        return load_dataset(source.dataset, source.name, **kwargs)
-    return load_dataset(source.dataset, **kwargs)
+    return _load_hub(source, True, trust_remote_code)
 
 
 def load_hub_text(
@@ -384,9 +375,13 @@ def load_hub_text(
     trust_remote_code: bool = False,
 ) -> Dataset:
     """Download/materialize a full Hub text split (non-streaming)."""
+    return _load_hub(source, False, trust_remote_code)
+
+
+def _load_hub(source: HubTextSource, streaming: bool, trust_remote_code: bool):
     kwargs: dict = {
         "split": source.split,
-        "streaming": False,
+        "streaming": streaming,
         "trust_remote_code": trust_remote_code,
     }
     if source.revision is not None:
@@ -439,6 +434,49 @@ def _empty_hub_eval(text_column: str) -> Dataset:
     return Dataset.from_dict({text_column: []})
 
 
+def uses_prefix_holdout(data: PretrainDataConfig) -> bool:
+    return data.eval_source is None and not uses_completion_eval(data)
+
+
+def _load_splits(data: PretrainDataConfig, trust_remote_code: bool, verbose: bool):
+    complete = data.mode == "complete"
+    load = load_hub_text if complete else stream_hub_text
+    if verbose:
+        step(f"Loading {_source_label(data.source)} ({data.mode})...", logger=log)
+    train = load(data.source, trust_remote_code=trust_remote_code)
+
+    def shuffle(rows):
+        if complete:
+            return rows.shuffle(seed=data.seed)
+        return shuffled_stream(rows, seed=data.seed, buffer_size=data.stream_shuffle_buffer)
+
+    if uses_completion_eval(data):
+        evaluation = _empty_hub_eval(data.source.text_column)
+    else:
+        holdout = uses_prefix_holdout(data)
+        rows = train if holdout else load(data.eval_source, trust_remote_code=trust_remote_code)
+        sampled = shuffle(rows)
+        if complete:
+            n = min(data.max_eval_samples, len(sampled))
+            evaluation = sampled.select(range(n))
+            if holdout:
+                train = sampled.select(range(n, len(sampled)))
+        else:
+            evaluation = materialize_prefix(sampled, data.max_eval_samples)
+            if holdout:
+                train = sampled.skip(data.max_eval_samples)
+
+    # Dedicated eval splits keep subset selection on the original train prefix.
+    if data.mode == "subset":
+        train = materialize_prefix(train, data.max_train_samples).shuffle(seed=data.seed)
+    elif not uses_prefix_holdout(data):
+        train = shuffle(train)
+    if verbose:
+        size = "streaming" if data.mode == "stream" else f"{len(train):,}"
+        detail(f"train examples: {size}, Hub eval examples: {len(evaluation):,}", logger=log)
+    return train, evaluation
+
+
 def load_streaming_train_eval(
     data: PretrainDataConfig,
     *,
@@ -456,78 +494,7 @@ def load_streaming_train_eval(
             "use mode='subset' or load_train_eval instead"
         )
 
-    source = data.source
-    if verbose:
-        step(f"Streaming {_source_label(source)} [{source.split}]...", logger=log)
-
-    train_stream = stream_hub_text(source, trust_remote_code=trust_remote_code)
-
-    if uses_completion_eval(data):
-        train_stream = shuffled_stream(
-            train_stream,
-            seed=data.seed,
-            buffer_size=data.stream_shuffle_buffer,
-        )
-        if verbose:
-            detail(
-                f"eval: deferred to completion JSON ({data.completion_eval_path})",
-                logger=log,
-            )
-            detail(
-                f"train examples: {_source_label(source)} (streaming, no hold-out)",
-                logger=log,
-            )
-        return train_stream, _empty_hub_eval(source.text_column)
-
-    if data.eval_source is not None:
-        eval_source = data.eval_source
-        if verbose:
-            step(
-                f"Materializing up to {data.max_eval_samples} eval rows "
-                f"from {_source_label(eval_source)} [{eval_source.split}]...",
-                logger=log,
-            )
-        eval_stream = shuffled_stream(
-            stream_hub_text(eval_source, trust_remote_code=trust_remote_code),
-            seed=data.seed,
-            buffer_size=data.stream_shuffle_buffer,
-        )
-        eval_dataset = materialize_prefix(eval_stream, data.max_eval_samples)
-        train_stream = shuffled_stream(
-            train_stream,
-            seed=data.seed,
-            buffer_size=data.stream_shuffle_buffer,
-        )
-        if verbose:
-            detail(
-                f"eval examples:  {len(eval_dataset):,} ({eval_source.split})",
-                logger=log,
-            )
-            detail(
-                f"train examples: {_source_label(source)} (streaming)",
-                logger=log,
-            )
-        return train_stream, eval_dataset
-
-    if verbose:
-        step(
-            f"Materializing {data.max_eval_samples} held-out eval rows...",
-            logger=log,
-        )
-    sampled_stream = shuffled_stream(
-        train_stream,
-        seed=data.seed,
-        buffer_size=data.stream_shuffle_buffer,
-    )
-    eval_dataset = materialize_prefix(sampled_stream, data.max_eval_samples)
-    train_stream = sampled_stream.skip(data.max_eval_samples)
-    if verbose:
-        detail(f"eval examples:  {len(eval_dataset):,} (held out)", logger=log)
-        detail(
-            f"train examples: {_source_label(source)} (streaming)",
-            logger=log,
-        )
-    return train_stream, eval_dataset
+    return _load_splits(data, trust_remote_code, verbose)
 
 
 def load_materialized_train_eval(
@@ -551,73 +518,7 @@ def load_materialized_train_eval(
             "use mode='stream'/'complete' or load_train_eval instead"
         )
 
-    source = data.source
-    n_train = data.max_train_samples
-    if verbose:
-        step(
-            f"Materializing up to {n_train:,} train rows from "
-            f"{_source_label(source)} [{source.split}]...",
-            logger=log,
-        )
-
-    train_stream = stream_hub_text(source, trust_remote_code=trust_remote_code)
-
-    if uses_completion_eval(data):
-        train_dataset = materialize_prefix(train_stream, n_train)
-        train_dataset = train_dataset.shuffle(seed=data.seed)
-        if verbose:
-            detail(
-                f"eval: deferred to completion JSON ({data.completion_eval_path})",
-                logger=log,
-            )
-            detail(
-                f"train examples: {len(train_dataset):,} (materialized subset, no hold-out)",
-                logger=log,
-            )
-        return train_dataset, _empty_hub_eval(source.text_column)
-
-    if data.eval_source is not None:
-        eval_source = data.eval_source
-        if verbose:
-            step(
-                f"Materializing up to {data.max_eval_samples} eval rows "
-                f"from {_source_label(eval_source)} [{eval_source.split}]...",
-                logger=log,
-            )
-        eval_stream = shuffled_stream(
-            stream_hub_text(eval_source, trust_remote_code=trust_remote_code),
-            seed=data.seed,
-            buffer_size=data.stream_shuffle_buffer,
-        )
-        eval_dataset = materialize_prefix(eval_stream, data.max_eval_samples)
-        train_dataset = materialize_prefix(train_stream, n_train)
-        eval_label = eval_source.split
-    else:
-        if verbose:
-            step(
-                f"Materializing {data.max_eval_samples} held-out eval rows...",
-                logger=log,
-            )
-        sampled_stream = shuffled_stream(
-            train_stream,
-            seed=data.seed,
-            buffer_size=data.stream_shuffle_buffer,
-        )
-        eval_dataset = materialize_prefix(sampled_stream, data.max_eval_samples)
-        train_dataset = materialize_prefix(
-            sampled_stream.skip(data.max_eval_samples),
-            n_train,
-        )
-        eval_label = "held out"
-
-    train_dataset = train_dataset.shuffle(seed=data.seed)
-    if verbose:
-        detail(f"eval examples:  {len(eval_dataset):,} ({eval_label})", logger=log)
-        detail(
-            f"train examples: {len(train_dataset):,} (materialized subset)",
-            logger=log,
-        )
-    return train_dataset, eval_dataset
+    return _load_splits(data, trust_remote_code, verbose)
 
 
 def load_complete_train_eval(
@@ -632,60 +533,7 @@ def load_complete_train_eval(
             f"load_complete_train_eval requires mode='complete', got {data.mode!r}"
         )
 
-    source = data.source
-    if verbose:
-        step(
-            f"Downloading complete {_source_label(source)} [{source.split}]...",
-            logger=log,
-        )
-    train_full = load_hub_text(source, trust_remote_code=trust_remote_code)
-
-    if uses_completion_eval(data):
-        train_dataset = train_full.shuffle(seed=data.seed)
-        if verbose:
-            detail(
-                f"eval: deferred to completion JSON ({data.completion_eval_path})",
-                logger=log,
-            )
-            detail(
-                f"train examples: {len(train_dataset):,} (complete, no hold-out)",
-                logger=log,
-            )
-        return train_dataset, _empty_hub_eval(source.text_column)
-
-    if data.eval_source is not None:
-        eval_source = data.eval_source
-        if verbose:
-            step(
-                f"Downloading complete {_source_label(eval_source)} "
-                f"[{eval_source.split}] (cap {data.max_eval_samples})...",
-                logger=log,
-            )
-        eval_full = load_hub_text(eval_source, trust_remote_code=trust_remote_code)
-        eval_dataset = eval_full.shuffle(seed=data.seed).select(
-            range(min(data.max_eval_samples, len(eval_full)))
-        )
-        train_dataset = train_full.shuffle(seed=data.seed)
-        eval_label = eval_source.split
-    else:
-        if verbose:
-            step(
-                f"Holding out {data.max_eval_samples} eval rows from complete split...",
-                logger=log,
-            )
-        shuffled = train_full.shuffle(seed=data.seed)
-        n_eval = min(data.max_eval_samples, len(shuffled))
-        eval_dataset = shuffled.select(range(n_eval))
-        train_dataset = shuffled.select(range(n_eval, len(shuffled)))
-        eval_label = "held out"
-
-    if verbose:
-        detail(f"eval examples:  {len(eval_dataset):,} ({eval_label})", logger=log)
-        detail(
-            f"train examples: {len(train_dataset):,} (complete)",
-            logger=log,
-        )
-    return train_dataset, eval_dataset
+    return _load_splits(data, trust_remote_code, verbose)
 
 
 def load_train_eval(
@@ -752,6 +600,18 @@ def load_text_prompts(
     return prompts
 
 
+def prepare_blocks(data: PretrainDataConfig, rows, tokenizer, *, evaluation=False):
+    source = (data.eval_source or data.source) if evaluation else data.source
+    return tokenize_and_chunk(
+        rows,
+        tokenizer,
+        block_size=data.block_size,
+        text_column=source.text_column,
+        respect_document_boundaries=data.respect_document_boundaries,
+        num_proc=data.tokenizer_num_proc,
+    )
+
+
 def prepare_lm_datasets(
     data: PretrainDataConfig,
     tokenizer,
@@ -776,15 +636,7 @@ def prepare_lm_datasets(
             step("Preprocessing datasets (train streams lazily)...", logger=log)
         else:
             step("Preprocessing datasets...", logger=log)
-    train_text_column = data.source.text_column
-    train_dataset = tokenize_and_chunk(
-        train_raw,
-        tokenizer,
-        block_size=data.block_size,
-        text_column=train_text_column,
-        respect_document_boundaries=data.respect_document_boundaries,
-        num_proc=data.tokenizer_num_proc,
-    )
+    train_dataset = prepare_blocks(data, train_raw, tokenizer)
     if uses_completion_eval(data):
         assert data.completion_eval_path is not None
         if verbose:
@@ -804,15 +656,7 @@ def prepare_lm_datasets(
             detail(f"eval examples: {len(eval_dataset):,} (completion JSON)", logger=log)
         return train_dataset, eval_dataset
 
-    eval_text_column = (data.eval_source or data.source).text_column
-    eval_dataset = tokenize_and_chunk(
-        eval_raw,
-        tokenizer,
-        block_size=data.block_size,
-        text_column=eval_text_column,
-        respect_document_boundaries=data.respect_document_boundaries,
-        num_proc=data.tokenizer_num_proc,
-    )
+    eval_dataset = prepare_blocks(data, eval_raw, tokenizer, evaluation=True)
     if verbose:
         if not isinstance(train_dataset, IterableDataset):
             detail(f"train blocks: {len(train_dataset):,}", logger=log)

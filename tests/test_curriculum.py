@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -177,7 +178,16 @@ def test_prepare_curriculum_datasets_end_to_end():
             verbose=False,
         )
 
-    blocks = list(train)
+    from torch.utils.data import DataLoader
+
+    from alien_ink.hf.runtime import effective_loader_config
+    from alien_ink.hf.trainer import CausalLmTrainerConfig
+
+    settings = effective_loader_config(
+        CausalLmTrainerConfig(output_dir=Path("unused")), cur, "cuda"
+    )
+    loader = DataLoader(train, batch_size=None, num_workers=settings.dataloader_num_workers)
+    blocks = list(loader)
     assert len(blocks) == 10
     a_id, b_id = ord("a") % 50, ord("b") % 50
     assert all(block["input_ids"][0] == a_id for block in blocks[:4])

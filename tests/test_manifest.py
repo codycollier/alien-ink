@@ -430,3 +430,21 @@ def test_curriculum_checks_effective_step_budget():
     manifest = _manifest(data=data).with_trainer_knobs(max_steps=6000)
     with pytest.raises(ValueError, match="must equal"):
         manifest.validate()
+
+
+@pytest.mark.parametrize("intervals", [
+    {"eval_steps": 7}, {"save_steps": 17},
+    {"logging_steps": 3, "eval_steps": 7, "save_steps": 21},
+])
+def test_epoch_manifest_preserves_explicit_intervals(intervals):
+    from alien_ink.hf.trainer import apply_epoch_cadence
+
+    manifest = _manifest(
+        data=_minimal_data(mode="complete"),
+        schedule=ScheduleConfig(max_steps=-1, **intervals),
+    )
+    config = manifest.to_pretrain_config().trainer
+    effective = apply_epoch_cadence(config, num_train_examples=3200, world_size=1)
+    effective.validate()
+    for key, value in intervals.items():
+        assert getattr(effective, key) == value

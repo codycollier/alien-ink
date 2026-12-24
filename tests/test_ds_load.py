@@ -326,3 +326,14 @@ def test_load_materialized_skips_hold_out_with_completion_eval(tmp_path):
 
     assert len(train_ds) == 5
     assert len(eval_ds) == 0
+
+
+def test_stream_holdout_is_disjoint_across_shards():
+    data = wikipedia_english(max_eval_samples=7)
+    rows = Dataset.from_list(_rows("row", 40)).to_iterable_dataset(num_shards=4)
+    with patch("alien_ink.hf.ds.stream_hub_text", return_value=rows):
+        train, evaluation = load_train_eval(data, verbose=False)
+    texts = [row["text"] for row in train]
+    assert len(set(texts)) == 33
+    assert set(texts).isdisjoint(evaluation["text"])
+    assert texts == [row["text"] for row in train]

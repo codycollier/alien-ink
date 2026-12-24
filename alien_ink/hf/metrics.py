@@ -71,6 +71,8 @@ class RunSummary:
     # Loss
     train_loss: float | None
 
+    token_count_source: str = "estimated"
+
     # Context
     model: dict[str, Any] = field(default_factory=dict)
     accelerator: dict[str, Any] = field(default_factory=dict)
@@ -226,6 +228,8 @@ def build_run_summary(
     accelerator: AcceleratorInfo,
     trainer_metrics: dict[str, Any] | None = None,
     start_global_step: int = 0,
+    start_tokens: int | None = None,
+    input_tokens: int | None = None,
     samples_per_sec: float | None = None,
     steps_per_sec: float | None = None,
 ) -> RunSummary:
@@ -244,6 +248,16 @@ def build_run_summary(
     tokens_trained = int(global_step) * int(tokens_per_step)
     session_steps = max(0, global_step - start_global_step)
     session_tokens = session_steps * tokens_per_step
+    source = "estimated"
+    if (
+        input_tokens is not None and start_tokens is not None
+        and (start_global_step == 0 or start_tokens > 0)
+        and input_tokens >= start_tokens
+        and (not session_steps or input_tokens > start_tokens)
+    ):
+        tokens_trained = input_tokens
+        session_tokens = input_tokens - start_tokens
+        source = "non_padding"
     compute_params = model_size.non_embedding_params + model_size.repeated_block_params
     session_flops = estimate_train_flops(non_embedding_params=compute_params, tokens=session_tokens)
     tokens_per_sec: float | None = None
@@ -272,6 +286,7 @@ def build_run_summary(
         max_steps=int(max_steps),
         tokens_per_step=int(tokens_per_step),
         tokens_trained=tokens_trained,
+        token_count_source=source,
         start_global_step=start_global_step,
         session_steps=session_steps,
         session_tokens=session_tokens,
@@ -307,7 +322,7 @@ def log_run_summary(summary: RunSummary) -> None:
         logger=log,
     )
     detail(f"tokens/step: {summary.tokens_per_step:,}", logger=log)
-    detail(f"tokens trained: {summary.tokens_trained:,}", logger=log)
+    detail(f"tokens trained ({summary.token_count_source}): {summary.tokens_trained:,}", logger=log)
     if summary.train_loss is not None:
         detail(f"train loss: {summary.train_loss:.6f}", logger=log)
     if summary.train_runtime_sec is not None:

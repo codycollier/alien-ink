@@ -26,6 +26,8 @@ from alien_ink.hf.pretrain import PretrainConfig, pretrain
 from alien_ink.hf.sft import SftConfig, finetune
 from alien_ink.hf.trainer import CausalLmTrainerConfig
 
+from alien_ink.hf.validation import validate_cadence, validate_hardware, validate_schedule
+
 log = get_logger("hf.manifest")
 
 ManifestStage = Literal["pre", "sft"]
@@ -99,39 +101,7 @@ class HardwareConfig:
     def validate(self) -> None:
         if not self.label.strip():
             raise ValueError("hardware.label must be a non-empty string")
-        if self.per_device_train_batch_size < 1:
-            raise ValueError(
-                "per_device_train_batch_size must be >= 1, "
-                f"got {self.per_device_train_batch_size}"
-            )
-        if self.per_device_eval_batch_size < 1:
-            raise ValueError(
-                "per_device_eval_batch_size must be >= 1, "
-                f"got {self.per_device_eval_batch_size}"
-            )
-        if self.gradient_accumulation_steps < 1:
-            raise ValueError(
-                "gradient_accumulation_steps must be >= 1, "
-                f"got {self.gradient_accumulation_steps}"
-            )
-        if self.dataloader_num_workers < 0:
-            raise ValueError(
-                f"dataloader_num_workers must be >= 0, got {self.dataloader_num_workers}"
-            )
-        if (
-            self.dataloader_prefetch_factor is not None
-            and self.dataloader_prefetch_factor < 1
-        ):
-            raise ValueError(
-                "dataloader_prefetch_factor must be >= 1 when set, "
-                f"got {self.dataloader_prefetch_factor}"
-            )
-        if self.dataloader_persistent_workers and self.dataloader_num_workers < 1:
-            raise ValueError(
-                "dataloader_persistent_workers requires dataloader_num_workers >= 1"
-            )
-        if not self.optim.strip():
-            raise ValueError("optim must be a non-empty string")
+        validate_hardware(self)
 
 
 def mist_rtx_3070() -> HardwareConfig:
@@ -194,7 +164,7 @@ class ScheduleConfig:
     max_grad_norm: float = 1.0
     lr_scheduler_type: str = "cosine"
     seed: int = 101
-    # None => derive from max_steps via scaled_trainer_steps (epoch mode uses a fixed log tick).
+    # Omitted intervals derive from the step budget or prepared epoch length.
     logging_steps: int | None = None
     eval_steps: int | None = None
     save_steps: int | None = None
@@ -210,8 +180,8 @@ class ScheduleConfig:
     def cadence(self) -> dict[str, int]:
         """Resolved logging / eval / save step intervals.
 
-        Epoch mode starts from a fixed placeholder; ``build_causal_lm_trainer``
-        replaces it with dataset-length cadence via ``apply_epoch_cadence``.
+        Epoch placeholders keep validation possible until the runtime
+        derives omitted intervals from the prepared dataset.
         """
         if self.uses_epochs():
             base = {
@@ -227,79 +197,16 @@ class ScheduleConfig:
             base["eval_steps"] = self.eval_steps
         if self.save_steps is not None:
             base["save_steps"] = self.save_steps
+        if self.uses_epochs():
+            if self.save_steps is None:
+                base["save_steps"] = base["eval_steps"]
+            elif self.eval_steps is None:
+                base["eval_steps"] = 1
         return base
 
     def validate(self) -> None:
-        if self.max_steps == 0 or self.max_steps < -1:
-            raise ValueError(
-                f"max_steps must be >= 1 or -1 (epoch mode), got {self.max_steps}"
-            )
-        if self.num_train_epochs <= 0:
-            raise ValueError(
-                f"num_train_epochs must be > 0, got {self.num_train_epochs}"
-            )
-        if self.learning_rate <= 0:
-            raise ValueError(f"learning_rate must be > 0, got {self.learning_rate}")
-        if self.warmup_steps is not None and self.warmup_steps < 0:
-            raise ValueError(f"warmup_steps must be >= 0, got {self.warmup_steps}")
-        if self.warmup_ratio is not None and not 0.0 <= self.warmup_ratio < 1.0:
-            raise ValueError(
-                f"warmup_ratio must be in [0, 1), got {self.warmup_ratio}"
-            )
-        if self.warmup_steps is not None and self.warmup_ratio is not None:
-            raise ValueError("set only one of warmup_steps and warmup_ratio")
-        if (
-            not self.uses_epochs()
-            and self.warmup_steps is not None
-            and self.warmup_steps > self.max_steps
-        ):
-            raise ValueError(
-                f"warmup_steps ({self.warmup_steps}) cannot exceed "
-                f"max_steps ({self.max_steps})"
-            )
-        if self.weight_decay < 0:
-            raise ValueError(f"weight_decay must be >= 0, got {self.weight_decay}")
-        if self.max_grad_norm <= 0:
-            raise ValueError(f"max_grad_norm must be > 0, got {self.max_grad_norm}")
-        if self.seed < 0:
-            raise ValueError(f"seed must be >= 0, got {self.seed}")
-        if self.save_total_limit < 1:
-            raise ValueError(
-                f"save_total_limit must be >= 1, got {self.save_total_limit}"
-            )
-        if self.early_stopping_patience < 0:
-            raise ValueError(
-                "early_stopping_patience must be >= 0, "
-                f"got {self.early_stopping_patience}"
-            )
-        stop_fields = (
-            self.stop_loss_metric,
-            self.stop_loss_threshold,
-            self.stop_loss_patience or None,
-        )
-        if any(value is not None for value in stop_fields) and not all(
-            value is not None for value in stop_fields
-        ):
-            raise ValueError(
-                "stop_loss_metric, stop_loss_threshold, and positive "
-                "stop_loss_patience must be set together"
-            )
-        if self.stop_loss_metric is not None and not self.stop_loss_metric.strip():
-            raise ValueError("stop_loss_metric must be a non-empty string")
-        if self.stop_loss_threshold is not None and self.stop_loss_threshold < 0:
-            raise ValueError(
-                f"stop_loss_threshold must be >= 0, got {self.stop_loss_threshold}"
-            )
-        if self.stop_loss_patience < 0:
-            raise ValueError(
-                f"stop_loss_patience must be >= 0, got {self.stop_loss_patience}"
-            )
-        cadence = self.cadence()
-        for name, value in cadence.items():
-            if value < 1:
-                raise ValueError(f"{name} must be >= 1, got {value}")
-        if cadence["save_steps"] % cadence["eval_steps"] != 0:
-            raise ValueError("save_steps must be a multiple of eval_steps")
+        validate_schedule(self)
+        validate_cadence(self.cadence())
 
 
 @dataclass(frozen=True)
@@ -484,6 +391,10 @@ class Manifest:
             lr_scheduler_type=self.schedule.lr_scheduler_type,
             seed=self.schedule.seed,
             data_seed=self.data.seed,
+            explicit_intervals=tuple(
+                key for key in cadence
+                if getattr(self.schedule, key) is not None or key in self.trainer_overrides
+            ),
             logging_steps=cadence["logging_steps"],
             eval_steps=cadence["eval_steps"],
             save_steps=cadence["save_steps"],

@@ -16,6 +16,7 @@ from alien_ink.hf.model import (  # noqa: E402
 
 
 def test_resolve_checkpoint_prefers_final_save(tmp_path: Path):
+    (tmp_path / "model.safetensors").write_bytes(b"weights")
     (tmp_path / "config.json").write_text("{}", encoding="utf-8")
     (tmp_path / "checkpoint-100").mkdir()
     assert resolve_checkpoint_path(tmp_path) == tmp_path
@@ -25,6 +26,15 @@ def test_resolve_checkpoint_picks_latest_step(tmp_path: Path):
     (tmp_path / "checkpoint-100").mkdir()
     (tmp_path / "checkpoint-250").mkdir()
     (tmp_path / "checkpoint-50").mkdir()
+    for step in (100, 250):
+        path = tmp_path / f"checkpoint-{step}"
+        (path / "adapter_config.json").write_text("{}")
+        (path / "adapter_model.safetensors").write_bytes(b"weights")
+    (tmp_path / "checkpoint-invalid").mkdir()
+    (tmp_path / "checkpoint-300").mkdir()
+    (tmp_path / "checkpoint-300/config.json").touch()
+    (tmp_path / "checkpoint-400").touch()
+    (tmp_path / "config.json").touch()
     assert resolve_checkpoint_path(tmp_path) == tmp_path / "checkpoint-250"
 
 
@@ -38,6 +48,7 @@ def test_find_checkpoint_path_tries_candidates(tmp_path: Path):
     empty.mkdir()
     good = tmp_path / "good"
     good.mkdir()
+    (good / "pytorch_model.bin").write_bytes(b"weights")
     (good / "config.json").write_text("{}", encoding="utf-8")
     assert find_checkpoint_path(empty, good) == good
 
@@ -282,3 +293,18 @@ def test_gpt_family_fields_are_mapped_explicitly(monkeypatch):
     if rotary_pct is None:
         rotary_pct = neox.config.rope_parameters["partial_rotary_factor"]
     assert rotary_pct == 0.5
+
+
+def test_checkpoint_requires_complete_shard_index(tmp_path):
+    (tmp_path / "config.json").write_text("{}")
+    index = tmp_path / "model.safetensors.index.json"
+    index.write_text('{"weight_map":{"a":"one","b":"two"}}')
+    (tmp_path / "one").write_bytes(b"weights")
+    (tmp_path / "two").touch()
+    with pytest.raises(FileNotFoundError):
+        resolve_checkpoint_path(tmp_path)
+    (tmp_path / "two").write_bytes(b"weights")
+    assert resolve_checkpoint_path(tmp_path) == tmp_path
+    index.write_text("{")
+    with pytest.raises(FileNotFoundError):
+        resolve_checkpoint_path(tmp_path)
