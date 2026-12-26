@@ -101,7 +101,7 @@ def test_parameter_counts(size, count, tokenizer):
     assert model.config.use_cache is False
 
 
-@pytest.mark.parametrize("mode", ["stream", "complete"])
+@pytest.mark.parametrize("mode", ["stream", "complete", "mixtral"])
 def test_offline_training_checkpoint_and_generation(tmp_path, tokenizer, mode):
     path, _ = tokenizer
     subprocess.run(
@@ -116,10 +116,13 @@ def run_cpu_fixture(path, mode):
     tok = load_tokenizer(path)
     raw = Dataset.from_dict({"text": STORIES * 8})
     manifest = EPOCH_MANIFEST if mode == "complete" else MANIFEST
+    if mode == "mixtral":
+        from alien_ink.zdeck.pre_tinystories_moe_8x_5k_mist import MANIFEST as manifest
+        manifest = manifest.with_model(num_key_value_heads=2)
     run = (
         manifest.variant(run_name="tinystories-cpu-fixture")
         .with_data(block_size=8, max_eval_samples=8)
-        .with_model(tokenizer_name=str(path), n_positions=16, local_attention_window=4,
+        .with_model(tokenizer_name=str(path), n_positions=16, local_attention_window=None if mode == "mixtral" else 4,
                     n_embd=16, n_layer=2, n_head=2, intermediate_size=32)
         .with_hardware(per_device_train_batch_size=2, per_device_eval_batch_size=2,
                        gradient_accumulation_steps=1, tf32=False, prefer_bf16=False,
@@ -127,7 +130,7 @@ def run_cpu_fixture(path, mode):
         .with_schedule(warmup_steps=0)
         .with_trainer_knobs(logging_nan_inf_filter=False)
     )
-    if mode == "stream":
+    if mode != "complete":
         run = run.with_schedule(max_steps=1, eval_steps=1, save_steps=1, logging_steps=1)
     with (
         patch.object(ds, "stream_hub_text", side_effect=lambda *a, **kw: raw.to_iterable_dataset()),
@@ -143,7 +146,7 @@ def run_cpu_fixture(path, mode):
         assert summary.global_step == 1
     assert math.isfinite(summary.train_loss)
     assert any(math.isfinite(log.get("eval_loss", math.nan)) for log in trainer.state.log_history)
-    model, loaded = load_pretrained_model(run.output_dir() / f"checkpoint-{summary.global_step}", "cpu", family="gpt-neo")
+    model, loaded = load_pretrained_model(run.output_dir() / f"checkpoint-{summary.global_step}", "cpu", family=run.model.family)
     assert loaded.get_vocab() == tok.get_vocab()
     assert model.get_input_embeddings().weight is model.get_output_embeddings().weight
     result = generate_completion_result(
@@ -154,3 +157,51 @@ def run_cpu_fixture(path, mode):
 
 if __name__ == "__main__":
     run_cpu_fixture(Path(sys.argv[1]), sys.argv[2])
+
+
+@pytest.mark.parametrize("experts,k", [(4, 2), (8, 1)])
+def test_mixtral_routing_and_reload(tokenizer, tmp_path, experts, k):
+    import torch
+    from transformers import TrainingArguments
+    from alien_ink.hf.metrics import count_model_params
+    from alien_ink.hf.trainer import MixtralTrainer
+    from alien_ink.zdeck.pre_tinystories_moe_4x_5k_mist import MANIFEST as moe
+
+    _, tok = tokenizer
+    arch = moe.with_model(num_local_experts=experts, num_experts_per_tok=k,
+                          n_layer=2, n_embd=16, intermediate_size=32).model
+    model = build_model_from_scratch(tok, arch)
+    size = count_model_params(model)
+    assert size.total_params - size.active_params == 2 * (experts - k) * 3 * 16 * 32
+    args = TrainingArguments(output_dir=str(tmp_path), use_cpu=True, report_to="none")
+    trainer = MixtralTrainer(model=model, args=args)
+    ids = torch.arange(12).reshape(2, 6)
+    batch = dict(input_ids=ids, labels=ids, attention_mask=torch.ones_like(ids))
+    model.train()
+    loss, outputs = trainer.compute_loss(model, batch, return_outputs=True)
+    assert outputs.aux_loss > 0
+    loss.backward()
+    gate = model.model.layers[0].mlp.gate.weight
+    assert gate.grad.abs().sum() > 0
+    model.eval()
+    with torch.no_grad():
+        plain = model(**batch)
+        validation = trainer.compute_loss(model, batch)
+        torch.testing.assert_close(validation, plain.loss)
+        assert trainer._routes.sum() == 2 * k * ids.numel()
+        trainer.log({"eval_loss": validation.item()})
+        assert 0 < trainer.state.log_history[-1]["eval_expert_utilization"] <= 1
+        model.save_pretrained(tmp_path)
+        tok.save_pretrained(tmp_path)
+        loaded, _ = load_pretrained_model(tmp_path, "cpu", family="mixtral")
+        torch.testing.assert_close(loaded(ids).logits, plain.logits)
+        assert loaded.generate(ids, max_new_tokens=1).shape == (2, 7)
+
+
+def test_mixtral_validation():
+    from alien_ink.zdeck.pre_tinystories_moe_4x_5k_mist import MANIFEST as moe
+
+    for changes in (dict(num_experts_per_tok=4), dict(num_local_experts=None),
+                    dict(router_aux_loss_coef=-1), dict(family="llama")):
+        with pytest.raises(ValueError, match="mixtral"):
+            moe.with_model(**changes).model.validate()

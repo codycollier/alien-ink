@@ -486,6 +486,47 @@ class ModuleKeyedTrainer(Trainer):
             del self.model.__dict__["save_pretrained"]
 
 
+class MixtralTrainer(ModuleKeyedTrainer):
+    """Train with the balancing penalty and evaluate with plain cross-entropy."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Average both CE and the balancing penalty across accumulation steps.
+        self.model_accepts_loss_kwargs = False
+        self._routes = None
+
+    def compute_loss(self, model, inputs, return_outputs=False, **kwargs):
+        cfg = self.model.config
+
+        outputs = model(**inputs, output_router_logits=True)
+        loss = outputs.loss
+        if not model.training:
+            import torch
+
+            # HF includes the balancing penalty whenever router logits are requested.
+            loss = loss - cfg.router_aux_loss_coef * outputs.aux_loss
+            logits = torch.stack(outputs.router_logits).reshape(cfg.num_hidden_layers, -1, cfg.num_local_experts)
+            indices = logits.float().softmax(-1).topk(cfg.num_experts_per_tok).indices
+            mask = inputs.get("attention_mask")
+            weights = torch.ones_like(indices)
+            if mask is not None:
+                weights *= mask.reshape(1, -1, 1).long()
+            counts = weights.new_zeros(cfg.num_hidden_layers, cfg.num_local_experts)
+            counts.scatter_add_(1, indices.flatten(1), weights.flatten(1))
+            self._routes = counts if self._routes is None else self._routes + counts
+        return (loss, outputs) if return_outputs else loss
+
+    def log(self, logs, *args, **kwargs):
+        prefix = next((key[:-5] for key in logs if key.startswith("eval_") and key.endswith("_loss")), None)
+        if self._routes is not None and prefix:
+            counts = self.accelerator.reduce(self._routes, reduction="sum").float()
+            shares = counts / counts.sum(1, keepdim=True).clamp_min(1)
+            logs[f"{prefix}_expert_utilization"] = (counts > 0).float().mean().item()
+            logs[f"{prefix}_expert_imbalance"] = (shares.max(1).values.mean() * counts.size(1)).item()
+            self._routes = None
+        super().log(logs, *args, **kwargs)
+
+
 class SaveImprovementCallback(TrainerCallback):
     """Preserve improvements between scheduled checkpoint writes."""
 
@@ -599,7 +640,8 @@ def build_causal_lm_trainer(
         eval_arg = dict(eval_dataset)
     else:
         eval_arg = eval_dataset
-    trainer = ModuleKeyedTrainer(
+    trainer_cls = MixtralTrainer if model_type == "mixtral" else ModuleKeyedTrainer
+    trainer = trainer_cls(
         model=model,
         args=args,
         train_dataset=train_dataset,

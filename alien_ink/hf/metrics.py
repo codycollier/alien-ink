@@ -29,11 +29,14 @@ class ModelSize:
     trainable_params: int
     non_embedding_params: int
     repeated_block_params: int = 0
+    active_params: int | None = None
 
     def as_dict(self) -> dict[str, Any]:
         counts = asdict(self)
         if not self.repeated_block_params:
             del counts["repeated_block_params"]
+        if self.active_params is None:
+            del counts["active_params"]
         return counts
 
 
@@ -127,7 +130,13 @@ def count_model_params(model, *, vocab_size: int | None = None) -> ModelSize:
     if getattr(getattr(model, "config", None), "model_type", None) == "looped-gpt-neo":
         block_params = sum(p.numel() for p in model.transformer.h.parameters())
         repeated = block_params * (model.config.n_loops - 1)
+    active = None
+    if getattr(getattr(model, "config", None), "model_type", None) == "mixtral":
+        cfg = model.config
+        expert = 3 * cfg.hidden_size * cfg.intermediate_size
+        active = total - cfg.num_hidden_layers * expert * (cfg.num_local_experts - cfg.num_experts_per_tok)
     return ModelSize(
+        active_params=active,
         total_params=total,
         trainable_params=trainable,
         non_embedding_params=non_embed,
@@ -259,6 +268,8 @@ def build_run_summary(
         session_tokens = input_tokens - start_tokens
         source = "non_padding"
     compute_params = model_size.non_embedding_params + model_size.repeated_block_params
+    if model_size.active_params is not None:
+        compute_params -= model_size.total_params - model_size.active_params
     session_flops = estimate_train_flops(non_embedding_params=compute_params, tokens=session_tokens)
     tokens_per_sec: float | None = None
     if runtime is not None and runtime > 0:

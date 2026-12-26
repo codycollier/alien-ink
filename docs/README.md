@@ -26,6 +26,7 @@ of GPT-2, GPT-Neo, GPT-NeoX, Pythia, Llama/SmolLM2, and Gemma architectures) and
 | [RTX 3070 training](guide-rtx-3070-training.md) | Mist playbook — batch/accumulation settings per family, benchmark discipline |
 | [Pythia on Mist](guide-pythia-chinchilla-mist.md) | OOM-safe Pythia options and Chinchilla token/step budgets for the RTX 3070 |
 | [TinyStories on Mist](guide-tinystories-mist.md) | Shared tokenizer, three GPT-Neo runs, GPU smoke check, and comparison |
+| [Tiny MoE on Mist](guide-moe-mist.md) | Mixtral decks, routing experiments and GPU smoke check |
 | [Inkling LoRA on Mist](guide-inkling-mist.md) | Local adapter training, hardware smoke test and greedy evaluation |
 
 ## References

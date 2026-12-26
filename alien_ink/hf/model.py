@@ -24,6 +24,8 @@ from transformers import (
     GemmaForCausalLM,
     GPT2Config,
     GPT2LMHeadModel,
+    MixtralConfig,
+    MixtralForCausalLM,
     GPTNeoConfig,
     GPTNeoForCausalLM,
     GPTNeoXConfig,
@@ -43,18 +45,18 @@ _GPT_NEO_FAMILIES = {"gpt-neo", "looped-gpt-neo"}
 
 log = get_logger("hf.model")
 
-ModelFamily = Literal["gpt-2", "gpt-neo", "looped-gpt-neo", "gpt-neox", "pythia", "gemma", "llama"]
+ModelFamily = Literal["gpt-2", "gpt-neo", "looped-gpt-neo", "gpt-neox", "pythia", "gemma", "llama", "mixtral"]
 AttentionImplementation = Literal["eager", "sdpa"]
 
 _VALID_FAMILIES: frozenset[str] = frozenset(
-    {"gpt-2", "gpt-neo", "looped-gpt-neo", "gpt-neox", "pythia", "gemma", "llama"}
+    {"gpt-2", "gpt-neo", "looped-gpt-neo", "gpt-neox", "pythia", "gemma", "llama", "mixtral"}
 )
 # Families that use partial rotary embeddings (NeoX-style rotary_pct).
 _ROTARY_PCT_FAMILIES: frozenset[str] = frozenset({"gpt-neox", "pythia"})
 # Families whose HF config supports grouped-query attention.
-_GQA_FAMILIES: frozenset[str] = frozenset({"gemma", "llama"})
+_GQA_FAMILIES: frozenset[str] = frozenset({"gemma", "llama", "mixtral"})
 # Families whose HF config has no hidden-dropout knob.
-_NO_HIDDEN_DROPOUT_FAMILIES: frozenset[str] = frozenset({"gemma", "llama"})
+_NO_HIDDEN_DROPOUT_FAMILIES: frozenset[str] = frozenset({"gemma", "llama", "mixtral"})
 
 # Mist / RTX 3070 (~8 GB) friendly defaults for from-scratch pretraining.
 _MIST_GPT2 = dict(n_positions=1024, n_embd=768, n_layer=12, n_head=12)
@@ -166,6 +168,9 @@ class CausalLmArchConfig:
     use_cache: bool = False
     local_attention_window: int | None = None
     n_loops: int = 1
+    num_local_experts: int | None = None
+    num_experts_per_tok: int | None = None
+    router_aux_loss_coef: float | None = None
 
     def validate(self) -> None:
         if self.family not in _VALID_FAMILIES:
@@ -173,6 +178,14 @@ class CausalLmArchConfig:
                 f"family must be one of {sorted(_VALID_FAMILIES)}; "
                 f"got {self.family!r}"
             )
+        experts, k, coef = self.num_local_experts, self.num_experts_per_tok, self.router_aux_loss_coef
+        if self.family == "mixtral":
+            if type(experts) is not int or type(k) is not int or not 1 <= k < experts:
+                raise ValueError("mixtral requires 1 <= num_experts_per_tok < num_local_experts")
+            if coef is None or not 0 <= coef < float("inf"):
+                raise ValueError("mixtral requires a finite nonnegative router_aux_loss_coef")
+        elif any(value is not None for value in (experts, k, coef)):
+            raise ValueError("expert routing requires mixtral")
         if self.n_positions < 1:
             raise ValueError(f"n_positions must be >= 1, got {self.n_positions}")
         if self.local_attention_window is not None:
@@ -422,9 +435,18 @@ def build_model_from_scratch(
             **special_token_ids,
         )
         model = GPTNeoXForCausalLM(model_config)
-    elif arch.family == "llama":
+    elif arch.family in {"llama", "mixtral"}:
+        moe = arch.family == "mixtral"
+        config_cls = MixtralConfig if moe else LlamaConfig
+        routing = dict(
+            num_local_experts=arch.num_local_experts,
+            num_experts_per_tok=arch.num_experts_per_tok,
+            router_aux_loss_coef=arch.router_aux_loss_coef,
+            sliding_window=None,
+        ) if moe else {}
         intermediate = arch.intermediate_size or (4 * arch.n_embd)
-        model_config = LlamaConfig(
+        model_config = config_cls(
+            **routing,
             vocab_size=vocab_size,
             max_position_embeddings=arch.n_positions,
             hidden_size=arch.n_embd,
@@ -443,7 +465,7 @@ def build_model_from_scratch(
             use_cache=arch.use_cache,
             **special_token_ids,
         )
-        model = LlamaForCausalLM(model_config)
+        model = (MixtralForCausalLM if moe else LlamaForCausalLM)(model_config)
     elif arch.family == "gemma":
         head_dim = arch.head_dim or (arch.n_embd // arch.n_head)
         intermediate = arch.intermediate_size or (4 * arch.n_embd)
@@ -582,6 +604,8 @@ def load_pretrained_model(
         )
     elif family in {"gpt-neox", "pythia"}:
         model = GPTNeoXForCausalLM.from_pretrained(model_path)
+    elif family == "mixtral":
+        model = MixtralForCausalLM.from_pretrained(model_path)
     elif family == "llama":
         model = LlamaForCausalLM.from_pretrained(model_path)
     elif family == "gemma":
