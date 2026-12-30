@@ -25,10 +25,27 @@ def distributed_world_size() -> int:
     return 1
 
 
+def _tpu_available() -> bool:
+    """Return True when a PyTorch/XLA TPU device is available."""
+    if not (os.environ.get("COLAB_TPU_ADDR") or os.environ.get("PJRT_DEVICE") == "TPU"):
+        return False
+    try:
+        import torch_xla.core.xla_model as xm  # type: ignore[import-not-found]
+    except ImportError:
+        return False
+    try:
+        xm.xla_device()
+    except Exception:
+        return False
+    return True
+
+
 def resolve_device() -> str:
-    """Prefer CUDA, then Apple MPS, then CPU."""
+    """Prefer CUDA, then TPU (XLA), then Apple MPS, then CPU."""
     if torch.cuda.is_available():
         return "cuda"
+    if _tpu_available():
+        return "xla"
     mps = getattr(torch.backends, "mps", None)
     if mps is not None and mps.is_available():
         return "mps"
@@ -43,14 +60,16 @@ def resolve_precision(
 ) -> tuple[bool, bool]:
     """Return ``(use_fp16, use_bf16)`` for the given device.
 
-    Prefers bf16 on Ampere+ GPUs: same dynamic range as fp32, so it avoids the
-    loss-scaling / overflow instabilities that fp16 can hit. MPS stays on fp32;
-    mixed precision there is still uneven across PyTorch builds.
+    Prefers bf16 on Ampere+ GPUs and TPUs: same dynamic range as fp32, so it
+    avoids the loss-scaling / overflow instabilities that fp16 can hit. MPS
+    stays on fp32; mixed precision there is still uneven across PyTorch builds.
     """
     if device == "cuda":
         use_bf16 = prefer_bf16 and torch.cuda.is_bf16_supported()
         use_fp16 = prefer_fp16 and not use_bf16
         return use_fp16, use_bf16
+    if device == "xla":
+        return False, bool(prefer_bf16)
     return False, False
 
 
@@ -119,6 +138,10 @@ _PEAK_TFLOPS: dict[str, dict[str, float]] = {
     "NVIDIA GeForce RTX 4070": {"fp16": 29.15, "bf16": 29.15, "fp32": 29.15},
     "NVIDIA GeForce RTX 4080": {"fp16": 48.74, "bf16": 48.74, "fp32": 48.74},
     "NVIDIA GeForce RTX 4090": {"fp16": 82.58, "bf16": 82.58, "fp32": 82.58},
+    "Tesla T4": {"fp16": 65.0, "fp32": 8.1},
+    "NVIDIA L4": {"fp16": 121.0, "bf16": 121.0, "fp32": 30.3},
+    "NVIDIA A100": {"fp16": 312.0, "bf16": 312.0, "fp32": 19.5},
+    "NVIDIA H100": {"fp16": 989.0, "bf16": 989.0, "fp32": 67.0},
 }
 
 
@@ -170,6 +193,9 @@ def collect_accelerator_info(
             cudnn_version = str(torch.backends.cudnn.version())
         except Exception:
             cudnn_version = None
+    elif device == "xla":
+        gpu_name = "Cloud TPU (XLA)"
+        gpu_count = 1
     elif device == "mps":
         gpu_name = "Apple MPS"
         gpu_count = 1

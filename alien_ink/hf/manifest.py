@@ -38,6 +38,10 @@ __all__ = [
     "Manifest",
     "ScheduleConfig",
     "WandbConfig",
+    "colab_a100",
+    "colab_l4",
+    "colab_t4",
+    "colab_tpu_v5e",
     "mist_rtx_3070",
     "mist_rtx_3070_gemma",
     "scaled_trainer_steps",
@@ -127,6 +131,71 @@ def mist_rtx_3070_gemma() -> HardwareConfig:
         per_device_eval_batch_size=1,
         gradient_accumulation_steps=32,
         gradient_checkpointing=True,
+    )
+
+
+def colab_t4() -> HardwareConfig:
+    """Google Colab T4 (16 GB Turing): fp16, no TF32, conservative workers."""
+    return HardwareConfig(
+        label="colab-t4",
+        per_device_train_batch_size=4,
+        per_device_eval_batch_size=4,
+        gradient_accumulation_steps=8,
+        dataloader_num_workers=2,
+        dataloader_prefetch_factor=2,
+        prefer_bf16=False,
+        prefer_fp16=True,
+        tf32=None,
+        torch_compile=False,
+    )
+
+
+def colab_l4() -> HardwareConfig:
+    """Google Colab L4 (24 GB Ada): bf16, TF32, fused AdamW."""
+    return HardwareConfig(
+        label="colab-l4",
+        per_device_train_batch_size=8,
+        per_device_eval_batch_size=8,
+        gradient_accumulation_steps=4,
+        dataloader_num_workers=4,
+        dataloader_prefetch_factor=2,
+        prefer_bf16=True,
+        prefer_fp16=True,
+        tf32=True,
+        torch_compile=True,
+    )
+
+
+def colab_a100() -> HardwareConfig:
+    """Google Colab A100 (40/80 GB Ampere): bf16, TF32, larger microbatch."""
+    return HardwareConfig(
+        label="colab-a100",
+        per_device_train_batch_size=16,
+        per_device_eval_batch_size=16,
+        gradient_accumulation_steps=2,
+        dataloader_num_workers=8,
+        dataloader_prefetch_factor=4,
+        prefer_bf16=True,
+        prefer_fp16=True,
+        tf32=True,
+        torch_compile=True,
+    )
+
+
+def colab_tpu_v5e() -> HardwareConfig:
+    """Google Colab TPU v5e (XLA): bf16, no CUDA fused AdamW / TF32 / compile."""
+    return HardwareConfig(
+        label="colab-tpu-v5e",
+        per_device_train_batch_size=8,
+        per_device_eval_batch_size=8,
+        gradient_accumulation_steps=4,
+        dataloader_num_workers=4,
+        dataloader_prefetch_factor=2,
+        prefer_bf16=True,
+        prefer_fp16=False,
+        tf32=None,
+        torch_compile=False,
+        optim="adamw_torch",
     )
 
 

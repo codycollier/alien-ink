@@ -14,9 +14,70 @@ def add_run_arguments(parser):
     parser.add_argument("--dry-run", action="store_true", help="Preview without training")
     parser.add_argument("--foreground", action="store_true", help="Train in this process")
     parser.add_argument("--no-wandb", action="store_true", help="Disable W&B for this run")
+    parser.add_argument(
+        "--colab",
+        action="store_true",
+        help="Run training remotely on a Google Colab GPU/TPU runtime",
+    )
+    parser.add_argument(
+        "--colab-accelerator",
+        default="T4",
+        help="Colab accelerator shorthand (T4, L4, A100, H100, TPU_V5E, TPU_V6E, CPU)",
+    )
+    parser.add_argument(
+        "--colab-git-ref",
+        default="main",
+        help="Git branch/tag/SHA of alien-ink to install on the Colab runtime",
+    )
+    parser.add_argument(
+        "--colab-hardware",
+        default=None,
+        help="Optional HardwareConfig preset name (e.g. colab_l4, colab_tpu_v5e)",
+    )
+    parser.add_argument(
+        "--colab-keep-alive",
+        action="store_true",
+        help="Leave the Colab runtime allocated after training finishes",
+    )
+    parser.add_argument(
+        "--colab-no-download",
+        action="store_true",
+        help="Skip downloading output/train/<run_name>/ back from Colab",
+    )
 
 
-def launch(deck, *, stage=None, dry_run=False, foreground=False, no_wandb=False):
+def launch(
+    deck,
+    *,
+    stage=None,
+    dry_run=False,
+    foreground=False,
+    no_wandb=False,
+    colab=False,
+    colab_accelerator="T4",
+    colab_git_ref="main",
+    colab_hardware=None,
+    colab_keep_alive=False,
+    colab_no_download=False,
+):
+    if colab:
+        from alien_ink.colab import ColabJobConfig, parse_accelerator, run_manifest_on_colab
+
+        job = ColabJobConfig(
+            runtime=parse_accelerator(colab_accelerator),
+            git_ref=colab_git_ref,
+            hardware_profile=colab_hardware,
+            teardown_on_exit=not colab_keep_alive,
+            download_outputs=not colab_no_download,
+        )
+        return run_manifest_on_colab(
+            deck,
+            job=job,
+            stage=stage,
+            dry_run=dry_run,
+            no_wandb=no_wandb,
+        )
+
     manifest, label = load_manifest(deck)
     if stage is not None and manifest.stage != stage:
         raise ValueError(f"{label} requires stage {manifest.stage}")
