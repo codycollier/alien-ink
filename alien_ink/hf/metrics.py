@@ -128,8 +128,9 @@ def count_model_params(model, *, vocab_size: int | None = None) -> ModelSize:
     non_embed = max(0, total - embed)
     repeated = 0
     if getattr(getattr(model, "config", None), "model_type", None) == "looped-gpt-neo":
-        block_params = sum(p.numel() for p in model.transformer.h.parameters())
-        repeated = block_params * (model.config.n_loops - 1)
+        blocks = model.transformer.h
+        executed = sum(p.numel() for block in blocks for p in block.parameters())
+        repeated = executed - sum(p.numel() for p in blocks.parameters())
     active = None
     if getattr(getattr(model, "config", None), "model_type", None) == "mixtral":
         cfg = model.config

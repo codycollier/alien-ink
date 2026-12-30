@@ -39,7 +39,7 @@ from transformers import (
 from alien_ink.com.device import move_module_to_device
 from alien_ink.com.log import detail, get_logger, step
 
-from .looped_gpt_neo import LoopedGPTNeoConfig, LoopedGPTNeoForCausalLM
+from .looped_gpt_neo import LoopedGPTNeoConfig, LoopedGPTNeoForCausalLM, block_order
 
 _GPT_NEO_FAMILIES = {"gpt-neo", "looped-gpt-neo"}
 
@@ -168,6 +168,7 @@ class CausalLmArchConfig:
     use_cache: bool = False
     local_attention_window: int | None = None
     n_loops: int = 1
+    loop_edge_layers: int = 0
     num_local_experts: int | None = None
     num_experts_per_tok: int | None = None
     router_aux_loss_coef: float | None = None
@@ -201,6 +202,10 @@ class CausalLmArchConfig:
             raise ValueError("n_loops must be a positive integer")
         if self.family != "looped-gpt-neo" and self.n_loops != 1:
             raise ValueError("n_loops > 1 requires looped-gpt-neo")
+        if self.family == "looped-gpt-neo":
+            block_order(self.n_layer, self.n_loops, self.loop_edge_layers)
+        elif self.loop_edge_layers != 0:
+            raise ValueError("loop_edge_layers requires looped-gpt-neo")
         if self.family == "looped-gpt-neo" and self.use_cache:
             raise ValueError("looped-gpt-neo requires use_cache=False")
         if self.n_layer < 1:
@@ -389,7 +394,7 @@ def build_model_from_scratch(
         looped = arch.family == "looped-gpt-neo"
         config_cls = LoopedGPTNeoConfig if looped else GPTNeoConfig
         neo_config = config_cls(
-            **({"n_loops": arch.n_loops} if looped else {}),
+            **(dict(n_loops=arch.n_loops, loop_edge_layers=arch.loop_edge_layers) if looped else {}),
             vocab_size=vocab_size,
             max_position_embeddings=arch.n_positions,
             hidden_size=arch.n_embd,
