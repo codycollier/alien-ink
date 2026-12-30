@@ -32,3 +32,19 @@ Experiments:
 * Each package and module are semantically well encapsulated
 
 
+### Misc instruction
+
+* Wrap research markdown files at 123 cols or fewer for better readability
+
+
+### Starting points
+
+* Add a model family -> Start with `CausalLmArchConfig` and `build_model_from_scratch()` in `alien_ink/hf/model.py`.
+* Add a dataset -> `alien_ink/hf/ds.py`
+* Create a curriculum -> `alien_ink/hf/curriculum.py`
+* Configure training -> `alien_ink/hf/manifest.py`
+* Train a model -> Find a manifest with `python bin/zdeck.py list`, then run `python bin/zdeck.py run <manifest>`.
+* Evaluate a model -> `bin/mist-eval-model-general.py`
+* Create an experiment -> Run `python bin/xdeck.py new <name>`, then edit `alien_ink/xdeck/xperiments/<slug>/xperiment.py`.
+* Run an experiment -> Find its slug with `python bin/xdeck.py list`, then run `python bin/xdeck.py run <slug>`.
+* Review research findings -> `research/INDEX.md`

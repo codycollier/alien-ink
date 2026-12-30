@@ -5,8 +5,5 @@
 
 Software for an audience of one.
 
-Use [zdeck](docs/guide-quickstart.md#zdeck) to inspect and train individual models.
-Browse the [xdeck research archive](research/INDEX.md) or [record an xperiment](research/README.md).
-
 
 
