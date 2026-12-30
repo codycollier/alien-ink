@@ -1,6 +1,9 @@
 # Recurrence at fixed parameter counts
 
-2026-12-28 · [Index](../../INDEX.md) · [Definition](../../../alien_ink/xdeck/xperiments/20261228-tinystories-recurrence/xperiment.py)
+2026-12-28 · [Index](../../INDEX.md)
+
+[Definition](
+../../../alien_ink/xdeck/xperiments/20261228-tinystories-recurrence/xperiment.py)
 
 ## Research question
 
@@ -8,11 +11,14 @@ Does extra depth help when the number of distinct blocks stays fixed?
 
 ## Hypothesis
 
-Retrospective reconstruction. Repeated passes could improve both two- and four-block models.
+Retrospective reconstruction. Repeated passes could improve both two- and
+four-block models.
 
 ## Method
 
-Train on 1.9 million TinyStories examples for five epochs with the indicated block sequence. Each letter denotes one set of weights. Run the 2×1 control separately with `--case 2x1`.
+Train on 1.9 million TinyStories examples for five epochs with the indicated block
+sequence. Each letter denotes one set of weights. Run the 2×1 control separately
+with `--case 2x1`.
 
 ## Success criteria
 
@@ -59,7 +65,8 @@ Retrospective. Reduce perplexity against each corresponding single-pass control.
 
 ## Findings
 
-Repeating two blocks lowered perplexity from 10.676 to 10.272. Repeating four lowered it from 9.019 to 8.857. Both gains required additional compute.
+Repeating two blocks lowered perplexity from 10.676 to 10.272. Repeating four
+lowered it from 9.019 to 8.857. Both gains required additional compute.
 
 ## Limitations
 
@@ -71,19 +78,54 @@ Test whether keeping the first and last blocks independent improves sharing.
 
 ## Reproduction
 
-[Cases](../../../alien_ink/xdeck/xperiments/20261228-tinystories-recurrence/cases.py) · [pre_tinystories_1m_1ep_mist](../../../alien_ink/zdeck/pre_tinystories_1m_1ep_mist.py)
+- [Cases](
+  ../../../alien_ink/xdeck/xperiments/20261228-tinystories-recurrence/cases.py)
+- [pre_tinystories_1m_1ep_mist](
+  ../../../alien_ink/zdeck/pre_tinystories_1m_1ep_mist.py)
 
 ```sh
 python bin/xdeck.py run 20261228-tinystories-recurrence --dry-run
 python bin/xdeck.py run 20261228-tinystories-recurrence --case 2x1 --dry-run
 ```
 
-Related work · [20261226-tinystories-looped-extended](../20261226-tinystories-looped-extended/report.md) · [20261227-tinystories-standard-baseline](../20261227-tinystories-standard-baseline/report.md)
+## Related work
+
+- [20261226-tinystories-looped-extended](
+  ../20261226-tinystories-looped-extended/report.md)
+- [20261227-tinystories-standard-baseline](
+  ../20261227-tinystories-standard-baseline/report.md)
 
 ## Artifacts
 
-**2x1** · [gpu.csv](runs/pre-tinystories-gpt-neo-2x1-extended-mist-20261229-053923-996940/gpu.csv) · [run_config.json](runs/pre-tinystories-gpt-neo-2x1-extended-mist-20261229-053923-996940/run_config.json) · [run_summary.json](runs/pre-tinystories-gpt-neo-2x1-extended-mist-20261229-053923-996940/run_summary.json) · [validation.csv](runs/pre-tinystories-gpt-neo-2x1-extended-mist-20261229-053923-996940/validation.csv)
+### 2x1
 
-**4x1** · [gpu.csv](runs/pre-tinystories-gpt-neo-4x1-extended-mist-20261228-182913-826516/gpu.csv) · [run_config.json](runs/pre-tinystories-gpt-neo-4x1-extended-mist-20261228-182913-826516/run_config.json) · [run_summary.json](runs/pre-tinystories-gpt-neo-4x1-extended-mist-20261228-182913-826516/run_summary.json) · [validation.csv](runs/pre-tinystories-gpt-neo-4x1-extended-mist-20261228-182913-826516/validation.csv)
+- [gpu.csv](
+  runs/pre-tinystories-gpt-neo-2x1-extended-mist-20261229-053923-996940/gpu.csv)
+- [run_config.json](
+  runs/pre-tinystories-gpt-neo-2x1-extended-mist-20261229-053923-996940/run_config.json)
+- [run_summary.json](
+  runs/pre-tinystories-gpt-neo-2x1-extended-mist-20261229-053923-996940/run_summary.json)
+- [validation.csv](
+  runs/pre-tinystories-gpt-neo-2x1-extended-mist-20261229-053923-996940/validation.csv)
 
-**2x4** · [gpu.csv](runs/pre-tinystories-looped-gpt-neo-2x4-extended-mist-20261228-182913-826516/gpu.csv) · [run_config.json](runs/pre-tinystories-looped-gpt-neo-2x4-extended-mist-20261228-182913-826516/run_config.json) · [run_summary.json](runs/pre-tinystories-looped-gpt-neo-2x4-extended-mist-20261228-182913-826516/run_summary.json) · [validation.csv](runs/pre-tinystories-looped-gpt-neo-2x4-extended-mist-20261228-182913-826516/validation.csv)
+### 4x1
+
+- [gpu.csv](
+  runs/pre-tinystories-gpt-neo-4x1-extended-mist-20261228-182913-826516/gpu.csv)
+- [run_config.json](
+  runs/pre-tinystories-gpt-neo-4x1-extended-mist-20261228-182913-826516/run_config.json)
+- [run_summary.json](
+  runs/pre-tinystories-gpt-neo-4x1-extended-mist-20261228-182913-826516/run_summary.json)
+- [validation.csv](
+  runs/pre-tinystories-gpt-neo-4x1-extended-mist-20261228-182913-826516/validation.csv)
+
+### 2x4
+
+- [gpu.csv](
+  runs/pre-tinystories-looped-gpt-neo-2x4-extended-mist-20261228-182913-826516/gpu.csv)
+- [run_config.json](
+  runs/pre-tinystories-looped-gpt-neo-2x4-extended-mist-20261228-182913-826516/run_config.json)
+- [run_summary.json](
+  runs/pre-tinystories-looped-gpt-neo-2x4-extended-mist-20261228-182913-826516/run_summary.json)
+- [validation.csv](
+  runs/pre-tinystories-looped-gpt-neo-2x4-extended-mist-20261228-182913-826516/validation.csv)

@@ -1,6 +1,7 @@
 """Build presentation data, then render offline Markdown and SVG."""
 
 import json
+import re
 from dataclasses import dataclass
 from html import escape
 from textwrap import dedent
@@ -126,6 +127,42 @@ def measurements(r, keys):
     return [r.metrics.get(k) for k in keys]
 
 
+def wrap_prose(block):
+    """Wrap generated paragraphs without splitting inline code or Markdown links."""
+    lines = []
+    fence = None
+    for line in block.split("\n"):
+        marker = line.lstrip()[:3]
+        if marker in ("```", "~~~"):
+            if fence is None:
+                fence = marker
+            elif fence == marker:
+                fence = None
+            lines.append(line)
+            continue
+        if fence or len(line) <= 83 or line.startswith((" ", "\t", "|", "#")):
+            lines.append(line)
+            continue
+        bullet = line.startswith("- ")
+        indent = "  " if bullet else ""
+        row = "-" if bullet else ""
+        tokens = re.findall(r"!?\[[^\]]*\]\([^)]+\)\S*|`[^`]+`\S*|\S+", line[2:] if bullet else line)
+        for token in tokens:
+            if len(token) + len(indent) > 83 and "](" in token:
+                label, path = token.split("](", 1)
+                token = label + "](\n" + indent + path
+            if row and row != "-" and len(row) + 1 + len(token.split("\n")[0]) > 83:
+                lines.append(row)
+                row = indent + token
+            else:
+                row = f"{row} {token}" if row else token
+            if "\n" in row:
+                first, row = row.split("\n")
+                lines.append(first)
+        lines.append(row)
+    return "\n".join(lines)
+
+
 def render_board(board, results):
     ranked = rank_results(board, results)
     best = frontier(board, ranked) if board.pareto else set()
@@ -142,7 +179,7 @@ def render_board(board, results):
     ]
     parts = [
         "# " + board.title,
-        f"Protocol `{board.protocol}` · {board.direction} `{board.metric}` · [Definition](../../alien_ink/xdeck/leaderboards/{board.slug}.py)",
+        f"- Protocol `{board.protocol}`\n- {board.direction} `{board.metric}`\n- [Definition](../../alien_ink/xdeck/leaderboards/{board.slug}.py)",
     ]
     if extra:
         parts.append(
@@ -156,7 +193,7 @@ def render_board(board, results):
     ]
     if excluded:
         parts.extend(["## Exclusions", table(["Run", "Reason"], excluded)])
-    return "\n\n".join(parts) + "\n"
+    return "\n\n".join(map(wrap_prose, parts)) + "\n"
 
 
 def markdown(report):
@@ -164,7 +201,7 @@ def markdown(report):
     recipe_dir = f"../../../alien_ink/xdeck/xperiments/{x.slug}"
     parts = [
         "# " + x.title,
-        x.date + f" · [Index](../../INDEX.md) · [Definition]({recipe_dir}/xperiment.py)",
+        x.date + f" · [Index](../../INDEX.md)\n\n[Definition]({recipe_dir}/xperiment.py)",
     ]
     for title, value in [
         ("Research question", x.description),
@@ -240,27 +277,27 @@ def markdown(report):
         parts.extend(
             [
                 "## Reproduction",
-                recipe
-                + " · "
-                + ", ".join(f"[{m}](../../../alien_ink/zdeck/{m}.py)" for m in x.manifests),
+                "\n".join([f"- {recipe}", *[
+                    f"- [{m}](../../../alien_ink/zdeck/{m}.py)" for m in x.manifests
+                ]]),
                 "```sh\n" + "\n".join(previews) + "\n```",
             ]
         )
     if x.references:
         parts.append(
-            "Related work · " + " · ".join(f"[{s}](../{s}/report.md)" for s in x.references)
+            "## Related work\n\n" + "\n".join(f"- [{s}](../{s}/report.md)" for s in x.references)
         )
     if report.runs:
         parts.append("## Artifacts")
     for r in report.runs:
         parts.append(
-            f"**{r.case}** · "
-            + " · ".join(
-                f"[{k}](runs/{r.run_name}/{k})" if a["retained"] else f"{k} (local only)"
+            f"### {r.case}\n\n"
+            + "\n".join(
+                f"- [{k}](runs/{r.run_name}/{k})" if a["retained"] else f"- {k} (local only)"
                 for k, a in r.artifacts.items()
             )
         )
-    return "\n\n".join(parts) + "\n"
+    return "\n\n".join(map(wrap_prose, parts)) + "\n"
 
 
 def render_report(slug, root=ROOT):
@@ -316,7 +353,8 @@ def products(root=ROOT, only=None):
         if not intro.endswith("\n"):
             intro += "\n"
         listing = "".join(
-            f"- {x.date} · [{x.title}](../xperiments/{x.slug}/report.md)\n"
+            wrap_prose(f"- {x.date} · [{x.title}](../xperiments/{x.slug}/report.md)")
+            + "\n"
             for x in xs
             if x.series == series
         )
@@ -326,7 +364,7 @@ def products(root=ROOT, only=None):
         if b.protocol not in PROTOCOLS or set(b.run_refs) - names:
             raise ValueError(b.slug)
         yield root / "leaderboards" / (b.slug + ".md"), render_board(b, results)
-        links.append(f"- [{b.title}](leaderboards/{b.slug}.md)")
+        links.append(wrap_prose(f"- [{b.title}](leaderboards/{b.slug}.md)"))
     yield (
         root / "INDEX.md",
         "# Xdeck\n\n"

@@ -1,8 +1,12 @@
 # TinyStories · 2.112B tokens · Pareto comparison on Mist
 
-Protocol `tinystories-bpe6144-seq512-v1` · min `final_perplexity` · [Definition](../../alien_ink/xdeck/leaderboards/tinystories-pareto.py)
+- Protocol `tinystories-bpe6144-seq512-v1`
+- min `final_perplexity`
+- [Definition](../../alien_ink/xdeck/leaderboards/tinystories-pareto.py)
 
-Minimize trainable_params, final_perplexity, train_runtime_sec. A run is Pareto optimal when no other run matches or improves every measure and improves at least one.
+Minimize trainable_params, final_perplexity, train_runtime_sec. A run is Pareto
+optimal when no other run matches or improves every measure and improves at least
+one.
 
 | Rank | Case and evidence | trainable_params | final_perplexity | tokens_per_sec | train_runtime_sec | gpu_energy_kwh | Pareto optimal |
 | --- | --- | --- | --- | --- | --- | --- | --- |

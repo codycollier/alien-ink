@@ -1,6 +1,9 @@
 # Specializing the outer layers of a looped transformer
 
-2026-12-29 · [Index](../../INDEX.md) · [Definition](../../../alien_ink/xdeck/xperiments/20261229-tinystories-middle-loop/xperiment.py)
+2026-12-29 · [Index](../../INDEX.md)
+
+[Definition](
+../../../alien_ink/xdeck/xperiments/20261229-tinystories-middle-loop/xperiment.py)
 
 ## Research question
 
@@ -8,11 +11,13 @@ Can independent outer layers improve a shared stack?
 
 ## Hypothesis
 
-Retrospective reconstruction. Repeating only the middle blocks could let the outer blocks specialize.
+Retrospective reconstruction. Repeating only the middle blocks could let the outer
+blocks specialize.
 
 ## Method
 
-Train on 1.9 million TinyStories examples for five epochs with the indicated block sequence. Each letter denotes one set of weights.
+Train on 1.9 million TinyStories examples for five epochs with the indicated block
+sequence. Each letter denotes one set of weights.
 
 ## Success criteria
 
@@ -56,7 +61,8 @@ Retrospective. Beat 8.857 and test whether perplexity comes within 1% of 7.685.
 
 ## Findings
 
-Middle looping reached 8.804, a small improvement over 8.857 at the same parameter count and effective depth. It remained well outside 1% of the independent baseline.
+Middle looping reached 8.804, a small improvement over 8.857 at the same parameter
+count and effective depth. It remained well outside 1% of the independent baseline.
 
 ## Limitations
 
@@ -64,18 +70,36 @@ One seed per architecture. The tokenizer was hashed retrospectively.
 
 ## Next experiments
 
-Repeat across seeds before attributing the small gain to specialization. Test pass-specific normalization.
+Repeat across seeds before attributing the small gain to specialization. Test
+pass-specific normalization.
 
 ## Reproduction
 
-[Cases](../../../alien_ink/xdeck/xperiments/20261229-tinystories-middle-loop/cases.py) · [pre_tinystories_looped_731k_1ep_mist](../../../alien_ink/zdeck/pre_tinystories_looped_731k_1ep_mist.py)
+- [Cases](
+  ../../../alien_ink/xdeck/xperiments/20261229-tinystories-middle-loop/cases.py)
+- [pre_tinystories_looped_731k_1ep_mist](
+  ../../../alien_ink/zdeck/pre_tinystories_looped_731k_1ep_mist.py)
 
 ```sh
 python bin/xdeck.py run 20261229-tinystories-middle-loop --dry-run
 ```
 
-Related work · [20261226-tinystories-looped-extended](../20261226-tinystories-looped-extended/report.md) · [20261227-tinystories-standard-baseline](../20261227-tinystories-standard-baseline/report.md) · [20261228-tinystories-recurrence](../20261228-tinystories-recurrence/report.md)
+## Related work
+
+- [20261226-tinystories-looped-extended](
+  ../20261226-tinystories-looped-extended/report.md)
+- [20261227-tinystories-standard-baseline](
+  ../20261227-tinystories-standard-baseline/report.md)
+- [20261228-tinystories-recurrence](../20261228-tinystories-recurrence/report.md)
 
 ## Artifacts
 
-**middle-loop** · [gpu.csv](runs/pre-tinystories-middle-loop-mist-20261229-220641-670215/gpu.csv) · [run_config.json](runs/pre-tinystories-middle-loop-mist-20261229-220641-670215/run_config.json) · [run_summary.json](runs/pre-tinystories-middle-loop-mist-20261229-220641-670215/run_summary.json) · [validation.csv](runs/pre-tinystories-middle-loop-mist-20261229-220641-670215/validation.csv)
+### middle-loop
+
+- [gpu.csv](runs/pre-tinystories-middle-loop-mist-20261229-220641-670215/gpu.csv)
+- [run_config.json](
+  runs/pre-tinystories-middle-loop-mist-20261229-220641-670215/run_config.json)
+- [run_summary.json](
+  runs/pre-tinystories-middle-loop-mist-20261229-220641-670215/run_summary.json)
+- [validation.csv](
+  runs/pre-tinystories-middle-loop-mist-20261229-220641-670215/validation.csv)

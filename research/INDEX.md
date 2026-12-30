@@ -9,9 +9,15 @@
 
 ## Leaderboards
 
-- [TinyStories · 2.112B tokens · Final perplexity](leaderboards/tinystories-2b-perplexity.md)
-- [TinyStories · 2.112B tokens · Mist whole-GPU energy per billion tokens](leaderboards/tinystories-energy.md)
-- [TinyStories · 2.112B tokens · Pareto comparison on Mist](leaderboards/tinystories-pareto.md)
-- [TinyStories · 2.112B tokens · Mist throughput](leaderboards/tinystories-throughput.md)
-- [TinyStories · 2.112B tokens · Under 650K parameters](leaderboards/tinystories-under-650k.md)
-- [TinyStories · 2.112B tokens · Under 750K parameters](leaderboards/tinystories-under-750k.md)
+- [TinyStories · 2.112B tokens · Final perplexity](
+  leaderboards/tinystories-2b-perplexity.md)
+- [TinyStories · 2.112B tokens · Mist whole-GPU energy per billion tokens](
+  leaderboards/tinystories-energy.md)
+- [TinyStories · 2.112B tokens · Pareto comparison on Mist](
+  leaderboards/tinystories-pareto.md)
+- [TinyStories · 2.112B tokens · Mist throughput](
+  leaderboards/tinystories-throughput.md)
+- [TinyStories · 2.112B tokens · Under 650K parameters](
+  leaderboards/tinystories-under-650k.md)
+- [TinyStories · 2.112B tokens · Under 750K parameters](
+  leaderboards/tinystories-under-750k.md)

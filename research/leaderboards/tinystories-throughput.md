@@ -1,6 +1,8 @@
 # TinyStories · 2.112B tokens · Mist throughput
 
-Protocol `tinystories-bpe6144-seq512-v1` · max `tokens_per_sec` · [Definition](../../alien_ink/xdeck/leaderboards/tinystories-throughput.py)
+- Protocol `tinystories-bpe6144-seq512-v1`
+- max `tokens_per_sec`
+- [Definition](../../alien_ink/xdeck/leaderboards/tinystories-throughput.py)
 
 | Rank | Case and evidence | trainable_params | final_perplexity | tokens_per_sec | train_runtime_sec | gpu_energy_kwh |
 | --- | --- | --- | --- | --- | --- | --- |

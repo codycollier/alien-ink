@@ -8,7 +8,7 @@ import pytest
 
 from alien_ink.research import capture_run, load_results, rank_results
 from alien_ink.research.archive import ROOT, folder, new, recipe_folder
-from alien_ink.research.report import build
+from alien_ink.research.report import build, wrap_prose
 from alien_ink.research.results import LIMIT
 from alien_ink.xdeck import available_xperiments, boards
 
@@ -248,3 +248,19 @@ def test_scaffold_separates_definition_and_research_records(archive):
     recipe.rename(root.parent / "backup")
     with pytest.raises(ValueError, match="without definitions"):
         build(root)
+
+
+def test_wrap_prose():
+    prefix = "a" * 78
+    prose = f"{prefix} [two words](file.md) `two words`"
+    code = f"```sh\n{prose}\n```"
+    table = f"| {prose} |"
+    assert wrap_prose(f"{prose}\n{code}\n{table}") == (
+        f"{prefix}\n[two words](file.md) `two words`\n{code}\n{table}"
+    )
+
+
+def test_wrap_bullet_with_long_link():
+    path = "a" * 75
+    assert wrap_prose(f"- [Details]({path})") == f"- [Details](\n  {path})"
+    assert wrap_prose("- " + "a" * 81 + " more") == "- " + "a" * 81 + "\n  more"

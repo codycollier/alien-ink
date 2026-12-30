@@ -34,7 +34,8 @@ Experiments:
 
 ### Misc instruction
 
-* Wrap research markdown files at 123 cols or fewer for better readability
+* Wrap research markdown files at 83 cols or fewer, for better readability
+* Favor bullet lists of details when it works well, for better readability
 
 
 ### Starting points
@@ -48,3 +49,6 @@ Experiments:
 * Create an experiment -> Run `python bin/xdeck.py new <name>`, then edit `alien_ink/xdeck/xperiments/<slug>/xperiment.py`.
 * Run an experiment -> Find its slug with `python bin/xdeck.py list`, then run `python bin/xdeck.py run <slug>`.
 * Review research findings -> `research/INDEX.md`
+
+
+

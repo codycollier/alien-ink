@@ -1,6 +1,9 @@
 # Extended whole-stack looping
 
-2026-12-26 · [Index](../../INDEX.md) · [Definition](../../../alien_ink/xdeck/xperiments/20261226-tinystories-looped-extended/xperiment.py)
+2026-12-26 · [Index](../../INDEX.md)
+
+[Definition](
+../../../alien_ink/xdeck/xperiments/20261226-tinystories-looped-extended/xperiment.py)
 
 ## Research question
 
@@ -8,11 +11,13 @@ How well does a shared four-block stack perform over five epochs?
 
 ## Hypothesis
 
-Retrospective reconstruction. Longer training could make a small recurrent model competitive.
+Retrospective reconstruction. Longer training could make a small recurrent model
+competitive.
 
 ## Method
 
-Train on 1.9 million TinyStories examples for five epochs with the indicated block sequence. Each letter denotes one set of weights.
+Train on 1.9 million TinyStories examples for five epochs with the indicated block
+sequence. Each letter denotes one set of weights.
 
 ## Success criteria
 
@@ -46,7 +51,8 @@ Retrospective. Establish a five-epoch reference for matched comparisons.
 
 ## Findings
 
-The shared stack reached 8.857 perplexity. A single run cannot isolate the effect of training duration.
+The shared stack reached 8.857 perplexity. A single run cannot isolate the effect
+of training duration.
 
 ## Limitations
 
@@ -58,7 +64,10 @@ Compare with eight independent blocks.
 
 ## Reproduction
 
-[Cases](../../../alien_ink/xdeck/xperiments/20261226-tinystories-looped-extended/cases.py) · [pre_tinystories_looped_731k_1ep_mist](../../../alien_ink/zdeck/pre_tinystories_looped_731k_1ep_mist.py)
+- [Cases](
+  ../../../alien_ink/xdeck/xperiments/20261226-tinystories-looped-extended/cases.py)
+- [pre_tinystories_looped_731k_1ep_mist](
+  ../../../alien_ink/zdeck/pre_tinystories_looped_731k_1ep_mist.py)
 
 ```sh
 python bin/xdeck.py run 20261226-tinystories-looped-extended --dry-run
@@ -66,4 +75,11 @@ python bin/xdeck.py run 20261226-tinystories-looped-extended --dry-run
 
 ## Artifacts
 
-**4x2** · [run_config.json](runs/pre-tinystories-looped-4x2-extended-mist-20261226-212852-748936/run_config.json) · [run_summary.json](runs/pre-tinystories-looped-4x2-extended-mist-20261226-212852-748936/run_summary.json) · [validation.csv](runs/pre-tinystories-looped-4x2-extended-mist-20261226-212852-748936/validation.csv)
+### 4x2
+
+- [run_config.json](
+  runs/pre-tinystories-looped-4x2-extended-mist-20261226-212852-748936/run_config.json)
+- [run_summary.json](
+  runs/pre-tinystories-looped-4x2-extended-mist-20261226-212852-748936/run_summary.json)
+- [validation.csv](
+  runs/pre-tinystories-looped-4x2-extended-mist-20261226-212852-748936/validation.csv)

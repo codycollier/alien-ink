@@ -1,6 +1,9 @@
 # Eight independent blocks
 
-2026-12-27 · [Index](../../INDEX.md) · [Definition](../../../alien_ink/xdeck/xperiments/20261227-tinystories-standard-baseline/xperiment.py)
+2026-12-27 · [Index](../../INDEX.md)
+
+[Definition](
+../../../alien_ink/xdeck/xperiments/20261227-tinystories-standard-baseline/xperiment.py)
 
 ## Research question
 
@@ -8,11 +11,13 @@ What is the cost of tying layers at effective depth eight?
 
 ## Hypothesis
 
-Retrospective reconstruction. Independent layers could use additional capacity to reduce loss.
+Retrospective reconstruction. Independent layers could use additional capacity to
+reduce loss.
 
 ## Method
 
-Train on 1.9 million TinyStories examples for five epochs with the indicated block sequence. Each letter denotes one set of weights.
+Train on 1.9 million TinyStories examples for five epochs with the indicated block
+sequence. Each letter denotes one set of weights.
 
 ## Success criteria
 
@@ -52,7 +57,8 @@ Retrospective. Beat the shared four-block stack at the same token budget.
 
 ## Findings
 
-Eight independent blocks reached 7.685 versus 8.857 with sharing. Parameter count also rose by 251,712, so capacity and sharing are confounded.
+Eight independent blocks reached 7.685 versus 8.857 with sharing. Parameter count
+also rose by 251,712, so capacity and sharing are confounded.
 
 ## Limitations
 
@@ -64,14 +70,29 @@ Compare at equal parameter counts.
 
 ## Reproduction
 
-[Cases](../../../alien_ink/xdeck/xperiments/20261227-tinystories-standard-baseline/cases.py) · [pre_tinystories_1m_1ep_mist](../../../alien_ink/zdeck/pre_tinystories_1m_1ep_mist.py)
+- [Cases](
+  ../../../alien_ink/xdeck/xperiments/20261227-tinystories-standard-baseline/cases.py)
+- [pre_tinystories_1m_1ep_mist](
+  ../../../alien_ink/zdeck/pre_tinystories_1m_1ep_mist.py)
 
 ```sh
 python bin/xdeck.py run 20261227-tinystories-standard-baseline --dry-run
 ```
 
-Related work · [20261226-tinystories-looped-extended](../20261226-tinystories-looped-extended/report.md)
+## Related work
+
+- [20261226-tinystories-looped-extended](
+  ../20261226-tinystories-looped-extended/report.md)
 
 ## Artifacts
 
-**8x1** · [gpu.csv](runs/pre-tinystories-gpt-neo-8x1-extended-mist-20261227-220030-000001/gpu.csv) · [run_config.json](runs/pre-tinystories-gpt-neo-8x1-extended-mist-20261227-220030-000001/run_config.json) · [run_summary.json](runs/pre-tinystories-gpt-neo-8x1-extended-mist-20261227-220030-000001/run_summary.json) · [validation.csv](runs/pre-tinystories-gpt-neo-8x1-extended-mist-20261227-220030-000001/validation.csv)
+### 8x1
+
+- [gpu.csv](
+  runs/pre-tinystories-gpt-neo-8x1-extended-mist-20261227-220030-000001/gpu.csv)
+- [run_config.json](
+  runs/pre-tinystories-gpt-neo-8x1-extended-mist-20261227-220030-000001/run_config.json)
+- [run_summary.json](
+  runs/pre-tinystories-gpt-neo-8x1-extended-mist-20261227-220030-000001/run_summary.json)
+- [validation.csv](
+  runs/pre-tinystories-gpt-neo-8x1-extended-mist-20261227-220030-000001/validation.csv)

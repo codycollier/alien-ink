@@ -1,6 +1,8 @@
 # TinyStories · 2.112B tokens · Under 650K parameters
 
-Protocol `tinystories-bpe6144-seq512-v1` · min `final_perplexity` · [Definition](../../alien_ink/xdeck/leaderboards/tinystories-under-650k.py)
+- Protocol `tinystories-bpe6144-seq512-v1`
+- min `final_perplexity`
+- [Definition](../../alien_ink/xdeck/leaderboards/tinystories-under-650k.py)
 
 | Rank | Case and evidence | trainable_params | final_perplexity | tokens_per_sec | train_runtime_sec | gpu_energy_kwh |
 | --- | --- | --- | --- | --- | --- | --- |

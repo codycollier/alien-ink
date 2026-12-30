@@ -1,6 +1,8 @@
 # TinyStories · 2.112B tokens · Mist whole-GPU energy per billion tokens
 
-Protocol `tinystories-bpe6144-seq512-v1` · min `gpu_kwh_per_billion_tokens` · [Definition](../../alien_ink/xdeck/leaderboards/tinystories-energy.py)
+- Protocol `tinystories-bpe6144-seq512-v1`
+- min `gpu_kwh_per_billion_tokens`
+- [Definition](../../alien_ink/xdeck/leaderboards/tinystories-energy.py)
 
 | Rank | Case and evidence | trainable_params | final_perplexity | tokens_per_sec | train_runtime_sec | gpu_energy_kwh | gpu_kwh_per_billion_tokens |
 | --- | --- | --- | --- | --- | --- | --- | --- |
