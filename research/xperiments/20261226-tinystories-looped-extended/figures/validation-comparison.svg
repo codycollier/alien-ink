@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 360"><rect width="100%" height="100%" fill="white"/><g font-family="sans-serif" font-size="14" fill="#24344a"><text x="16" y="23">Validation perplexity</text>
+<path d="M65 40H765" stroke="#ddd"/><text x="8" y="45">13.09</text><text x="65" y="303" text-anchor="middle">0</text>
+<path d="M65 88H765" stroke="#ddd"/><text x="8" y="93">12.24</text><text x="205" y="303" text-anchor="middle">51552</text>
+<path d="M65 136H765" stroke="#ddd"/><text x="8" y="141">11.40</text><text x="345" y="303" text-anchor="middle">103104</text>
+<path d="M65 184H765" stroke="#ddd"/><text x="8" y="189">10.55</text><text x="485" y="303" text-anchor="middle">154656</text>
+<path d="M65 232H765" stroke="#ddd"/><text x="8" y="237">9.70</text><text x="625" y="303" text-anchor="middle">206208</text>
+<path d="M65 280H765" stroke="#ddd"/><text x="8" y="285">8.86</text><text x="765" y="303" text-anchor="middle">257760</text>
+<text x="390" y="324">Step</text>
+<polyline points="93.00,40.00 121.00,105.01 149.00,139.58 177.00,159.97 204.99,170.79 205.00,167.93 232.99,176.83 260.99,182.84 288.99,186.41 316.99,192.30 344.99,199.24 345.00,197.05 372.99,205.32 400.99,214.08 428.99,218.45 456.98,224.34 484.98,230.16 485.00,229.43 512.98,238.77 540.98,243.18 568.98,252.39 596.98,258.93 624.98,264.23 625.00,263.67 652.98,268.93 680.98,274.63 708.98,277.00 736.97,279.22 764.97,280.00 765.00,280.00 765.00,280.00" fill="none" stroke="hsl(0,70%,36%)" stroke-width="2"/><text x="65" y="345" fill="hsl(0,70%,36%)">4x2</text>
+</g></svg>

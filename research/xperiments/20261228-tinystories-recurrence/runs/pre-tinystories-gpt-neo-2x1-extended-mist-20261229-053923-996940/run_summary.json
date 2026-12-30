@@ -1,0 +1,53 @@
+{
+  "accelerator": {
+    "cuda_available": true,
+    "cuda_version": "13.0",
+    "cudnn_version": "92000",
+    "device": "cuda",
+    "gpu_count": 1,
+    "gpu_memory_total_gb": 7.65,
+    "gpu_name": "NVIDIA GeForce RTX 3070",
+    "peak_tflops": 40.6,
+    "platform": "Linux-7.0.0-56-generic-x86_64-with-glibc2.43",
+    "precision": "bf16",
+    "python_version": "3.13.17",
+    "torch_version": "2.13.0+cu130",
+    "use_bf16": true,
+    "use_fp16": false,
+    "world_size": 1
+  },
+  "flops_per_sec": 159930780199.15292,
+  "flops_total": 1596346859520000.0,
+  "global_step": 257760,
+  "max_steps": 257760,
+  "mfu": 0.003939181778304259,
+  "model": {
+    "non_embedding_params": 126000,
+    "total_params": 605232,
+    "trainable_params": 605232
+  },
+  "run_label": "zdeck",
+  "run_name": "pre-tinystories-gpt-neo-2x1-extended-mist-20261229-053923-996940",
+  "samples_per_sec": 413.176,
+  "session_flops": 1596346859520000.0,
+  "session_steps": 257760,
+  "session_tokens": 2111569920,
+  "start_global_step": 0,
+  "status": "completed",
+  "steps_per_sec": 25.82380994349128,
+  "tflops_per_sec": 0.1599307801991529,
+  "token_count_source": "estimated",
+  "tokens_per_sec": 211548.65105708057,
+  "tokens_per_step": 8192,
+  "tokens_trained": 2111569920,
+  "train_loss": 2.463376073523533,
+  "train_runtime_sec": 9981.4861,
+  "trainer_metrics": {
+    "epoch": 5.0,
+    "total_flos": 1596329441280000.0,
+    "train_loss": 2.463376073523533,
+    "train_runtime": 9981.4861,
+    "train_samples_per_second": 413.176,
+    "train_steps_per_second": 25.824
+  }
+}

@@ -26,6 +26,37 @@ token — e.g. `pre_gemma_c4_5k_mist.py` ↔ `pre-gemma-c4-5k-mist`. W&B identit
 is set on the manifest (no package defaults). Swap or retune `hardware` when
 moving GPUs; clone a zdeck program when preserving an ablation over time.
 
+Use `bin/zdeck.py` for one manifest and [`bin/xdeck.py`](../research/README.md)
+for research experiments. Run commands from the checkout root in the project environment.
+
+```bash
+deck=pre_tinystories_1m_1ep_mist
+python bin/zdeck.py list
+python bin/zdeck.py list --stage pre --family gpt-neo
+python bin/zdeck.py list --stage sft --family pythia
+python bin/zdeck.py show "$deck"
+python bin/zdeck.py check "$deck"
+python bin/zdeck.py check
+python bin/zdeck.py run "$deck" --dry-run
+```
+
+Unfiltered listing works without training dependencies. Family filters match the
+architecture for pretraining and the checkpoint name or its hyphen-delimited
+prefix for fine-tuning. Use a short name, module or trusted Python file for
+`show`, `check` and `run`. With no names, `check` validates every manifest,
+reports all failures and exits nonzero if any fail. Validation checks configured
+local data paths. A dry run previews the launch even when those files are missing.
+
+To train, choose one of the following commands. The default launches a detached
+worker and prints its PID and timestamped log under `output/train/`. Foreground
+training uses the current terminal. Both modes accept `--no-wandb` for a one-run
+override. The manifest determines the stage and output directory.
+
+```bash
+python bin/zdeck.py run "$deck"
+python bin/zdeck.py run "$deck" --foreground --no-wandb
+```
+
 Representative programs (see `alien_ink/zdeck/` for the full deck):
 
 ```bash
@@ -40,7 +71,7 @@ python alien_ink/zdeck/sft_pythia-160m_geo_mist.py          # SFT pythia-160m on
 ./bin/mist-train-baseline-perf.sh pythia                   # Pythia-160M
 ```
 
-The background launchers default to the Gemma performance baseline and the
+The Mist shell launchers default to the Gemma performance baseline and the
 Pythia-410M geography sentence fine-tune. Use `--zdeck` to select a manifest
 by short name, module, or file path. Add `--dry-run` to preview the target and
 log path without starting training.

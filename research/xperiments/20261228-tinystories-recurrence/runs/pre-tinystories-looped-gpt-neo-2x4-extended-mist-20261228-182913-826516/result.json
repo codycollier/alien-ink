@@ -1,0 +1,101 @@
+{
+  "artifacts": {
+    "gpu.csv": {
+      "path": "output/logs/tinystories-recurrence-20261228-182913-826516.gpu.csv",
+      "retained": true,
+      "sha256": "a3b344d947fc464329db96acb77042a3331a9e0aa6443ef1f7c6ae54507ed856",
+      "size": 112102
+    },
+    "run_config.json": {
+      "path": "output/train/pre-tinystories-looped-gpt-neo-2x4-extended-mist-20261228-182913-826516/run_config.json",
+      "retained": true,
+      "sha256": "4d977b140bb540ce7f396c1c183c312a693651c9d4606f0dfcdd56ea271e17a2",
+      "size": 4842
+    },
+    "run_summary.json": {
+      "path": "output/train/pre-tinystories-looped-gpt-neo-2x4-extended-mist-20261228-182913-826516/run_summary.json",
+      "retained": true,
+      "sha256": "9e2a518159c828f6504ef30ce1b465758a991b88e8dd7e2059adb3ae59f996b8",
+      "size": 1593
+    },
+    "validation.csv": {
+      "path": "output/logs/tinystories-looped-gpt-neo-2x4-extended-mist-20261228-182913-826516.csv",
+      "retained": true,
+      "sha256": "4f5797069a3cbc96c473d308e358a40659068042b4f4fa11e88689893d8204c0",
+      "size": 2233
+    }
+  },
+  "case": "2x4",
+  "evaluation": {
+    "block_size": 512,
+    "completion_eval_path": null,
+    "eval_source": {
+      "dataset": "roneneldan/TinyStories",
+      "name": "default",
+      "revision": "f54c09fd23315a6f9c86f9dc80f725de7d8f9c64",
+      "split": "validation",
+      "text_column": "text"
+    },
+    "max_eval_samples": 1000,
+    "metric": "exp(eval_loss)",
+    "mode": "subset",
+    "respect_document_boundaries": false,
+    "seed": 101,
+    "stream_shuffle_buffer": 10000,
+    "tokenizer": "output/tokenizers/tinystories-bpe-6144",
+    "tokenizer_sha256": "76c23523c0a79fd8d41dd5d72f3e7aa712a57f297d14c302c7fc31cfe9e35f78"
+  },
+  "metrics": {
+    "best_perplexity": 10.27227686498379,
+    "final_eval_loss": 2.329448699951172,
+    "final_perplexity": 10.27227686498379,
+    "gpu_energy_kwh": 0.9203736542015079,
+    "gpu_kwh_per_billion_tokens": 0.43587173954510006,
+    "gpu_mean_power_w": 135.90196963479687,
+    "gpu_peak_memory_mib": 1399.0,
+    "tokens_per_sec": 86609.30199369078,
+    "tokens_trained": 2111569920,
+    "train_loss": 2.425604473708358,
+    "train_runtime_sec": 24380.4057,
+    "trainable_params": 605232
+  },
+  "provenance": {
+    "created_at_unix": 1798519962.3159726,
+    "dataset_revision": "f54c09fd23315a6f9c86f9dc80f725de7d8f9c64",
+    "estimated_end_unix": 1798544342.7216725,
+    "git": null,
+    "gpu_count": 1,
+    "gpu_name": "NVIDIA GeForce RTX 3070",
+    "gpu_timezone": "America/Chicago",
+    "hardware": "mist-rtx-3070",
+    "precision": "bf16",
+    "runner_args": null,
+    "software": {
+      "accelerate": "1.14.0",
+      "alien_ink": "0.3.8",
+      "datasets": "5.2.0",
+      "torch": "2.13.0",
+      "transformers": "5.27.1",
+      "wandb": "0.28.1"
+    },
+    "tokenizer_digest_source": "local tokenizer.json at capture"
+  },
+  "run_name": "pre-tinystories-looped-gpt-neo-2x4-extended-mist-20261228-182913-826516",
+  "schema_version": 1,
+  "slug": "20261228-tinystories-recurrence",
+  "sources": {
+    "best_perplexity": "validation.csv",
+    "final_eval_loss": "validation.csv",
+    "final_perplexity": "validation.csv",
+    "gpu_energy_kwh": "gpu.csv (whole GPU, mean sampled watts over estimated training interval)",
+    "gpu_kwh_per_billion_tokens": "gpu.csv (whole GPU, mean sampled watts over estimated training interval)",
+    "gpu_mean_power_w": "gpu.csv (whole GPU, mean sampled watts over estimated training interval)",
+    "gpu_peak_memory_mib": "gpu.csv (whole GPU, mean sampled watts over estimated training interval)",
+    "tokens_per_sec": "run_summary.json",
+    "tokens_trained": "run_summary.json",
+    "train_loss": "run_summary.json",
+    "train_runtime_sec": "run_summary.json",
+    "trainable_params": "run_summary.json"
+  },
+  "status": "completed"
+}

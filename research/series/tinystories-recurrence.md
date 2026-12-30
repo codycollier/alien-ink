@@ -1,0 +1,14 @@
+# Recurrence in small TinyStories models
+
+Can repeated computation substitute for independent transformer blocks? At the same token budget, repeated passes improved both small controls. Eight independent blocks still won on perplexity. The middle loop narrowed the gap slightly at 731,088 parameters.
+
+The comparisons use one seed. Repeat the middle loop across seeds, then test whether pass-specific normalization changes the tradeoff between parameter count and runtime.
+
+<!-- generated listing -->
+
+## Xperiments
+
+- 2026-12-26 · [Extended whole-stack looping](../xperiments/20261226-tinystories-looped-extended/report.md)
+- 2026-12-27 · [Eight independent blocks](../xperiments/20261227-tinystories-standard-baseline/report.md)
+- 2026-12-28 · [Recurrence at fixed parameter counts](../xperiments/20261228-tinystories-recurrence/report.md)
+- 2026-12-29 · [Specializing the outer layers of a looped transformer](../xperiments/20261229-tinystories-middle-loop/report.md)

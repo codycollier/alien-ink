@@ -131,8 +131,8 @@ within warmup and is only useful for verifying the pipeline.
 With the same tokenizer prepared, preview or launch a single 731K model from scratch.
 
 ```bash
-./bin/xperiment-tinystories-looped-extended-mist.py --dry-run
-./bin/xperiment-tinystories-looped-extended-mist.py
+uv run python bin/xdeck.py run 20261226-tinystories-looped-extended --dry-run
+uv run python bin/xdeck.py run 20261226-tinystories-looped-extended
 ```
 
 The launcher runs in the background with W&B enabled. Use `--foreground` for
