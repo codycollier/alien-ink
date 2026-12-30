@@ -141,9 +141,7 @@ def test_worker_capture(archive, monkeypatch):
     from types import SimpleNamespace
 
     import alien_ink.research as research
-
-    monkeypatch.syspath_prepend(str(ROOT.parent / "bin"))
-    import tinystories_extended as worker
+    import alien_ink.research.tinystories as worker
 
     root, slug, run, _ = archive
     monkeypatch.chdir(root.parent)

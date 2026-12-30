@@ -8,29 +8,14 @@ import signal
 import subprocess
 import sys
 from datetime import datetime
-from functools import partial
 from pathlib import Path
 from time import monotonic
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+ROOT = Path(__file__).resolve().parents[2]
 
 from alien_ink.research.cases import compose
 from alien_ink.research.results import safe_name
 from alien_ink.xdeck import load_cases, load_xperiment
-
-
-def recipe(slug):
-    """Preserve the original manifest call signatures for direct runner users."""
-    x = load_xperiment(slug)
-    cases = load_cases(x)
-    if len(cases) == 1:
-        return x, partial(compose, x, next(iter(cases.values())))
-
-    def manifest(case, stamp, samples, wandb):
-        return compose(x, cases[case], stamp, samples, wandb)
-
-    return x, manifest
 
 
 def report(path, history, summary, elapsed):

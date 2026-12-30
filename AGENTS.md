@@ -40,6 +40,7 @@ Experiments:
 
 ### Starting points
 
+* Hardware & runtimes -> [Mist workstation](docs/reference-mist.md) and [Google Colab](docs/reference-colab.md)
 * Add a model family -> Start with `CausalLmArchConfig` and `build_model_from_scratch()` in `alien_ink/hf/model.py`.
 * Add a dataset -> `alien_ink/hf/ds.py`
 * Create a curriculum -> `alien_ink/hf/curriculum.py`

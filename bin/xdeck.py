@@ -52,15 +52,15 @@ def main():
     elif action == "run":
         x = load_xperiment(slug)
         if x.executor == "tinystories":
-            from tinystories_extended import execute
+            from alien_ink.research.tinystories import execute
 
             return execute(x, args["args"])
         runner = x.runner
         if not runner:
             parser.error("No runner defined")
-        return subprocess.call(
-            [sys.executable, str(local(ROOT.parent, runner)), *args["args"]], cwd=ROOT.parent
-        )
+        path = local(ROOT.parent, runner)
+        cmd = [sys.executable, str(path)] if path.suffix == ".py" else [str(path)]
+        return subprocess.call([*cmd, *args["args"]], cwd=ROOT.parent)
     elif action == "capture":
         print(capture_run(**args).run_name)
     elif action == "leaderboard":
