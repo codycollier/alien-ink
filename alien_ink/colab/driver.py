@@ -3,22 +3,21 @@
 from __future__ import annotations
 
 import os
-import sys
+import tarfile
+import tempfile
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
-from alien_ink.colab.auth import resolve_oauth_token
-from alien_ink.colab.client import colab_runtime
-from alien_ink.colab.config import ColabJobConfig, build_bootstrap_cells, redact_cells
-from alien_ink.colab.kernel import (
-    ExecutionResult,
-    RemoteExecutionError,
-    create_kernel,
-    delete_kernel,
-    download_directory,
-    execute_code,
+from alien_ink.colab.cli import (
+    CommandRunner,
+    build_colab_cmd,
+    colab_session,
+    download_file,
+    exec_script,
+    require_colab_cli,
 )
+from alien_ink.colab.config import ColabJobConfig, build_remote_script
 from alien_ink.zdeck import load_manifest
 
 
@@ -28,14 +27,44 @@ class ColabRunResult:
 
     deck: str
     run_name: str
-    runtime_id: str | None
+    session_name: str | None
     dry_run: bool
-    cell_results: tuple[ExecutionResult, ...] = ()
     downloaded_files: tuple[Path, ...] = ()
 
 
 def _collect_forwarded_env(keys: tuple[str, ...]) -> dict[str, str]:
     return {k: v for k in keys if (v := os.getenv(k, "").strip())}
+
+
+def _make_session_name(run_name: str, explicit: str | None) -> str:
+    if explicit and explicit.strip():
+        return explicit.strip()
+    slug = "".join(c if c.isalnum() or c in "-_" else "-" for c in run_name)[:32].strip("-")
+    return f"alien-ink-{slug or 'run'}-{uuid.uuid4().hex[:6]}"
+
+
+def _build_archive_script(remote_dir: str, archive_path: str) -> str:
+    return (
+        "import os, tarfile\n"
+        f"src = {remote_dir!r}\n"
+        f"dst = {archive_path!r}\n"
+        "if not os.path.isdir(src):\n"
+        "    raise FileNotFoundError(f'Remote output directory not found: {src}')\n"
+        "with tarfile.open(dst, 'w:gz') as tf:\n"
+        "    tf.add(src, arcname='.')\n"
+        "print('Archived', src, '->', dst)\n"
+    )
+
+
+def _extract_archive(archive_path: Path, dest_dir: Path) -> list[Path]:
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    extracted: list[Path] = []
+    with tarfile.open(archive_path, "r:gz") as tf:
+        tf.extractall(dest_dir, filter="data")
+        for member in tf.getmembers():
+            if member.isfile():
+                extracted.append(dest_dir / member.name.lstrip("./"))
+    return extracted
 
 
 def run_manifest_on_colab(
@@ -46,11 +75,9 @@ def run_manifest_on_colab(
     dry_run: bool = False,
     no_wandb: bool = False,
     log_path: Path | None = None,
-    token: str | None = None,
-    http_client: Any = None,
-    ws_connect: Any = None,
+    runner: CommandRunner | None = None,
 ) -> ColabRunResult:
-    """Validate ``deck`` locally and drive its training on a Google Colab runtime."""
+    """Validate ``deck`` locally and drive its training via the ``colab`` CLI."""
     manifest, label = load_manifest(deck)
     if stage is not None and manifest.stage != stage:
         raise ValueError(f"{label} requires stage {manifest.stage}")
@@ -60,95 +87,92 @@ def run_manifest_on_colab(
     job.validate()
 
     env_values = _collect_forwarded_env(job.forward_env_keys)
-    cells = build_bootstrap_cells(
-        deck,
-        job,
-        env_values=env_values,
-        no_wandb=no_wandb,
-    )
+    script = build_remote_script(deck, job, no_wandb=no_wandb)
+    session_name = _make_session_name(manifest.run_name, job.session_name)
 
     if dry_run:
         hw = job.resolved_hardware_profile() or manifest.hardware.label
         accel = job.runtime.accelerator_model or job.runtime.accelerator_type
+        new_cmd = build_colab_cmd(
+            ["new", "-s", session_name, *job.runtime.to_cli_flags()],
+            auth=job.auth,
+        )
+        env_flags = [f"--env {k}=***REDACTED***" for k in sorted(env_values)]
         print(
             f"dry run  colab ({job.runtime.accelerator_type}/{accel})  "
             f"target {label}  stage {manifest.stage}  hardware {hw}  "
             f"output {manifest.output_dir()}  wandb {manifest.wandb.enabled}"
         )
-        for idx, cell in enumerate(redact_cells(cells, env_values.values()), start=1):
-            print(f"--- cell {idx} ---")
-            print(cell.rstrip())
+        print(f"cmd: {' '.join(new_cmd)}")
+        if env_flags:
+            print(f"env: {' '.join(env_flags)}")
+        print("--- remote script ---")
+        print(script.rstrip())
         return ColabRunResult(
             deck=deck,
             run_name=manifest.run_name,
-            runtime_id=None,
+            session_name=None,
             dry_run=True,
         )
 
-    oauth_token = resolve_oauth_token(token=token)
-    log_stream = None
-    if log_path is not None:
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        log_stream = log_path.open("w", encoding="utf-8")
-
-    def _emit_stdout(chunk: str) -> None:
-        sys.stdout.write(chunk)
-        sys.stdout.flush()
-        if log_stream is not None:
-            log_stream.write(chunk)
-            log_stream.flush()
-
-    def _emit_stderr(chunk: str) -> None:
-        sys.stderr.write(chunk)
-        sys.stderr.flush()
-        if log_stream is not None:
-            log_stream.write(chunk)
-            log_stream.flush()
-
-    results: list[ExecutionResult] = []
+    binary = "colab" if runner is not None else require_colab_cli()
     downloaded: list[Path] = []
-    try:
-        with colab_runtime(
-            oauth_token,
+
+    with tempfile.TemporaryDirectory(prefix="alien-ink-colab-") as tmp:
+        tmp_dir = Path(tmp)
+        train_script = tmp_dir / "train.py"
+        train_script.write_text(script, encoding="utf-8")
+
+        with colab_session(
+            session_name,
             job.runtime,
             teardown=job.teardown_on_exit,
-            http_client=http_client,
-        ) as runtime:
-            kernel_id = create_kernel(runtime.connection, http_client=http_client)
-            try:
-                for cell in cells:
-                    res = execute_code(
-                        runtime.connection,
-                        kernel_id,
-                        cell,
-                        on_stdout=_emit_stdout,
-                        on_stderr=_emit_stderr,
-                        ws_connect=ws_connect,
-                    )
-                    results.append(res)
-                    if res.status == "error":
-                        raise RemoteExecutionError(res)
-                if job.download_outputs:
-                    remote_out = str(manifest.output_dir())
-                    downloaded = download_directory(
-                        runtime.connection,
-                        remote_out,
-                        manifest.output_dir(),
-                        http_client=http_client,
-                    )
-            finally:
-                try:
-                    delete_kernel(runtime.connection, kernel_id, http_client=http_client)
-                except Exception:
-                    pass
-            return ColabRunResult(
-                deck=deck,
-                run_name=manifest.run_name,
-                runtime_id=runtime.runtime_id,
-                dry_run=False,
-                cell_results=tuple(results),
-                downloaded_files=tuple(downloaded),
+            auth=job.auth,
+            binary=binary,
+            runner=runner,
+        ):
+            exec_script(
+                session_name,
+                train_script,
+                env=env_values,
+                timeout=0,
+                auth=job.auth,
+                log_path=log_path,
+                binary=binary,
+                runner=runner,
             )
-    finally:
-        if log_stream is not None:
-            log_stream.close()
+            if job.download_outputs:
+                remote_dir = f"/content/{manifest.output_dir().as_posix().lstrip('/')}"
+                remote_archive = f"/tmp/{manifest.run_name}.tar.gz"
+                archive_script = tmp_dir / "archive.py"
+                archive_script.write_text(
+                    _build_archive_script(remote_dir, remote_archive),
+                    encoding="utf-8",
+                )
+                exec_script(
+                    session_name,
+                    archive_script,
+                    timeout=0,
+                    auth=job.auth,
+                    binary=binary,
+                    runner=runner,
+                )
+                local_archive = tmp_dir / f"{manifest.run_name}.tar.gz"
+                download_file(
+                    session_name,
+                    remote_archive,
+                    local_archive,
+                    auth=job.auth,
+                    binary=binary,
+                    runner=runner,
+                )
+                if local_archive.exists():
+                    downloaded = _extract_archive(local_archive, manifest.output_dir())
+
+    return ColabRunResult(
+        deck=deck,
+        run_name=manifest.run_name,
+        session_name=session_name,
+        dry_run=False,
+        downloaded_files=tuple(downloaded),
+    )

@@ -1,19 +1,18 @@
-"""Functional core for Google Colab runtime specs and remote cell generation."""
+"""Functional core for Google Colab runtime specs and remote script generation."""
 
 from __future__ import annotations
 
-import json
-from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
 AcceleratorType = Literal["GPU", "TPU", "CPU"]
+AuthStrategy = Literal["oauth2", "adc"]
 
 _VALID_ACCELERATOR_TYPES: frozenset[str] = frozenset({"GPU", "TPU", "CPU"})
-_GPU_MODELS: frozenset[str] = frozenset({"T4", "L4", "A100", "H100", "V100"})
+_VALID_AUTH_STRATEGIES: frozenset[str] = frozenset({"oauth2", "adc"})
+_GPU_MODELS: frozenset[str] = frozenset({"T4", "L4", "G4", "A100", "H100"})
 _TPU_ALIASES: dict[str, str] = {
     "TPU": "V5E1",
-    "TPU_V2": "V2_8",
     "TPU_V5E": "V5E1",
     "V5E": "V5E1",
     "V5E1": "V5E1",
@@ -24,6 +23,7 @@ _TPU_ALIASES: dict[str, str] = {
 _DEFAULT_HARDWARE_PROFILES: dict[str, str] = {
     "T4": "colab_t4",
     "L4": "colab_l4",
+    "G4": "colab_l4",
     "A100": "colab_a100",
     "H100": "colab_a100",
     "V5E1": "colab_tpu_v5e",
@@ -38,7 +38,6 @@ class ColabRuntimeSpec:
     accelerator_type: AcceleratorType = "GPU"
     accelerator_model: str | None = "T4"
     high_ram: bool = False
-    runtime_version: str | None = None
 
     def validate(self) -> None:
         if self.accelerator_type not in _VALID_ACCELERATOR_TYPES:
@@ -53,19 +52,17 @@ class ColabRuntimeSpec:
                 f"{self.accelerator_type} runtime requires an accelerator_model"
             )
 
-    def to_api_payload(self) -> dict[str, object]:
-        """Serialize to the ``colaboratory.googleapis.com/v1beta`` create payload."""
+    def to_cli_flags(self) -> list[str]:
+        """Serialize to ``colab new`` CLI flags."""
         self.validate()
-        payload: dict[str, object] = {
-            "acceleratorType": self.accelerator_type,
-        }
-        if self.accelerator_model:
-            payload["acceleratorModel"] = self.accelerator_model
+        flags: list[str] = []
+        if self.accelerator_type == "GPU" and self.accelerator_model:
+            flags.extend(["--gpu", self.accelerator_model])
+        elif self.accelerator_type == "TPU" and self.accelerator_model:
+            flags.extend(["--tpu", self.accelerator_model])
         if self.high_ram:
-            payload["runtimeShape"] = "HIGH_MEMORY"
-        if self.runtime_version:
-            payload["runtimeVersion"] = self.runtime_version
-        return payload
+            flags.append("--high-mem")
+        return flags
 
 
 def parse_accelerator(spec: str) -> ColabRuntimeSpec:
@@ -103,6 +100,8 @@ class ColabJobConfig:
     teardown_on_exit: bool = True
     download_outputs: bool = True
     forward_env_keys: tuple[str, ...] = ("HF_TOKEN", "WANDB_API_KEY")
+    auth: AuthStrategy | None = None
+    session_name: str | None = None
 
     def resolved_hardware_profile(self) -> str | None:
         return self.hardware_profile or default_hardware_profile(self.runtime)
@@ -113,73 +112,67 @@ class ColabJobConfig:
             raise ValueError("repo_url must be a non-empty string")
         if not self.git_ref.strip():
             raise ValueError("git_ref must be a non-empty string")
+        if self.auth is not None and self.auth not in _VALID_AUTH_STRATEGIES:
+            raise ValueError(
+                f"Invalid auth strategy {self.auth!r}; "
+                f"expected one of {sorted(_VALID_AUTH_STRATEGIES)}"
+            )
 
 
-def build_bootstrap_cells(
+def build_remote_script(
     deck: str,
     job: ColabJobConfig,
     *,
-    env_values: Mapping[str, str] | None = None,
     no_wandb: bool = False,
-) -> list[str]:
-    """Generate the ordered Python cells executed on the remote Colab kernel."""
+) -> str:
+    """Generate the self-contained Python script executed on the remote Colab VM."""
     job.validate()
-    cells: list[str] = []
+    lines: list[str] = [
+        "import os",
+        "import subprocess",
+        "import sys",
+        "import torch",
+        "",
+    ]
 
-    # 1. Verify remote accelerator environment.
     if job.runtime.accelerator_type == "GPU":
-        cells.append(
-            "import subprocess, torch\n"
-            "print('torch:', torch.__version__, 'cuda:', torch.cuda.is_available())\n"
-            "if torch.cuda.is_available():\n"
-            "    print('gpu:', torch.cuda.get_device_name(0))\n"
-            "subprocess.run(['nvidia-smi', '-L'], check=False)\n"
+        lines.extend(
+            [
+                "print('torch:', torch.__version__, 'cuda:', torch.cuda.is_available())",
+                "if torch.cuda.is_available():",
+                "    print('gpu:', torch.cuda.get_device_name(0))",
+                "subprocess.run(['nvidia-smi', '-L'], check=False)",
+            ]
         )
     elif job.runtime.accelerator_type == "TPU":
-        cells.append(
-            "import os, torch\n"
-            "print('torch:', torch.__version__, 'COLAB_TPU_ADDR:', os.environ.get('COLAB_TPU_ADDR'))\n"
-            "print('PJRT_DEVICE:', os.environ.get('PJRT_DEVICE'))\n"
+        lines.extend(
+            [
+                "print('torch:', torch.__version__, 'COLAB_TPU_ADDR:', os.environ.get('COLAB_TPU_ADDR'))",
+                "print('PJRT_DEVICE:', os.environ.get('PJRT_DEVICE'))",
+            ]
         )
     else:
-        cells.append("import torch\nprint('torch:', torch.__version__, 'device: cpu')\n")
+        lines.append("print('torch:', torch.__version__, 'device: cpu')")
 
-    # 2. Install alien-ink from git (and torch_xla for TPU runtimes).
     install_target = f"git+{job.repo_url}@{job.git_ref}"
     pip_pkgs = [install_target]
     if job.runtime.accelerator_type == "TPU":
         pip_pkgs.append("torch_xla")
-    cells.append(
-        "import subprocess, sys\n"
-        f"subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-q', *{pip_pkgs!r}])\n"
+    lines.extend(
+        [
+            "",
+            f"subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-q', *{pip_pkgs!r}])",
+            "",
+            "from alien_ink.zdeck import load_manifest",
+            f"manifest, label = load_manifest({deck!r})",
+        ]
     )
 
-    # 3. Inject forwarded environment credentials without echoing values.
-    filtered_env = {
-        k: v
-        for k, v in (env_values or {}).items()
-        if k in job.forward_env_keys and v
-    }
-    if filtered_env:
-        payload = json.dumps(filtered_env)
-        cells.append(
-            "import json, os\n"
-            f"_env = json.loads({payload!r})\n"
-            "os.environ.update(_env)\n"
-            "print('Configured env keys:', sorted(_env))\n"
-            "del _env\n"
-        )
-
-    # 4. Load manifest, apply hardware profile & flags, and train.
     hw_profile = job.resolved_hardware_profile()
-    lines = [
-        "from alien_ink.zdeck import load_manifest",
-        f"manifest, label = load_manifest({deck!r})",
-    ]
     if hw_profile:
         lines.extend(
             [
-                f"from alien_ink.hf import manifest as _m",
+                "from alien_ink.hf import manifest as _m",
                 f"manifest = manifest.with_hardware(getattr(_m, {hw_profile!r})())",
             ]
         )
@@ -192,19 +185,4 @@ def build_bootstrap_cells(
             "manifest.train()",
         ]
     )
-    cells.append("\n".join(lines) + "\n")
-    return cells
-
-
-def redact_cells(cells: list[str], secret_values: Iterable[str]) -> list[str]:
-    """Return a copy of ``cells`` with any non-empty secret values replaced."""
-    secrets = [s for s in secret_values if s]
-    if not secrets:
-        return list(cells)
-    redacted: list[str] = []
-    for cell in cells:
-        out = cell
-        for secret in secrets:
-            out = out.replace(secret, "***REDACTED***")
-        redacted.append(out)
-    return redacted
+    return "\n".join(lines) + "\n"

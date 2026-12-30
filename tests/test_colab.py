@@ -1,206 +1,154 @@
-"""Unit tests for Google Colab API driver, TPU/GPU profiles, and zdeck --colab."""
+"""Unit tests for Google Colab CLI driver, TPU/GPU profiles, and zdeck --colab."""
 
 from __future__ import annotations
 
-import base64
-import json
-from contextlib import asynccontextmanager
+import tarfile
 from pathlib import Path
 
 import pytest
 
-from alien_ink.colab.client import (
-    ColabRuntime,
-    ConnectionInfo,
-    colab_runtime,
-    create_runtime,
-    delete_runtime,
-    list_runtime_specs,
+from alien_ink.colab.cli import (
+    ColabCliError,
+    build_colab_cmd,
+    colab_session,
+    exec_script,
 )
 from alien_ink.colab.config import (
     ColabJobConfig,
     ColabRuntimeSpec,
-    build_bootstrap_cells,
+    build_remote_script,
     default_hardware_profile,
     parse_accelerator,
-    redact_cells,
 )
 from alien_ink.colab.driver import run_manifest_on_colab
-from alien_ink.colab.kernel import (
-    RemoteExecutionError,
-    create_kernel,
-    download_directory,
-    execute_code,
-)
 from alien_ink.com.device import lookup_peak_tflops, resolve_precision
 from alien_ink.hf.manifest import colab_a100, colab_l4, colab_t4, colab_tpu_v5e
 
 
-class _FakeResponse:
-    def __init__(self, payload: dict | None = None, status_code: int = 200) -> None:
-        self._payload = payload or {}
-        self.status_code = status_code
+def test_parse_accelerator_cli_flags_and_profiles():
+    t4 = parse_accelerator("t4")
+    assert t4 == ColabRuntimeSpec("GPU", "T4")
+    assert t4.to_cli_flags() == ["--gpu", "T4"]
 
-    def raise_for_status(self) -> None:
-        if self.status_code >= 400:
-            raise RuntimeError(f"HTTP {self.status_code}")
+    l4 = parse_accelerator("l4")
+    assert l4 == ColabRuntimeSpec("GPU", "L4")
+    assert ColabRuntimeSpec("GPU", "A100", high_ram=True).to_cli_flags() == [
+        "--gpu",
+        "A100",
+        "--high-mem",
+    ]
 
-    def json(self) -> dict:
-        return self._payload
+    tpu = parse_accelerator("tpu-v5e")
+    assert tpu == ColabRuntimeSpec("TPU", "V5E1")
+    assert tpu.to_cli_flags() == ["--tpu", "V5E1"]
 
+    cpu = parse_accelerator("cpu")
+    assert cpu == ColabRuntimeSpec("CPU", None)
+    assert cpu.to_cli_flags() == []
 
-class _FakeHttpClient:
-    def __init__(self, routes: dict[tuple[str, str], _FakeResponse]) -> None:
-        self.routes = routes
-        self.calls: list[tuple[str, str]] = []
-
-    def get(self, url: str, **kwargs) -> _FakeResponse:
-        self.calls.append(("GET", url))
-        return self.routes[("GET", url)]
-
-    def post(self, url: str, **kwargs) -> _FakeResponse:
-        self.calls.append(("POST", url))
-        return self.routes[("POST", url)]
-
-    def delete(self, url: str, **kwargs) -> _FakeResponse:
-        self.calls.append(("DELETE", url))
-        return self.routes[("DELETE", url)]
-
-
-def test_parse_accelerator_and_profiles():
-    assert parse_accelerator("t4") == ColabRuntimeSpec("GPU", "T4")
-    assert parse_accelerator("l4") == ColabRuntimeSpec("GPU", "L4")
-    assert parse_accelerator("tpu-v5e") == ColabRuntimeSpec("TPU", "V5E1")
-    assert parse_accelerator("cpu") == ColabRuntimeSpec("CPU", None)
-    assert default_hardware_profile(parse_accelerator("L4")) == "colab_l4"
-    assert default_hardware_profile(parse_accelerator("TPU_V5E")) == "colab_tpu_v5e"
+    assert default_hardware_profile(l4) == "colab_l4"
+    assert default_hardware_profile(parse_accelerator("G4")) == "colab_l4"
+    assert default_hardware_profile(tpu) == "colab_tpu_v5e"
 
     with pytest.raises(ValueError, match="Unknown Colab accelerator"):
         parse_accelerator("quantum-9000")
 
 
-def test_build_bootstrap_cells_gpu_and_tpu_and_redaction():
-    gpu_job = ColabJobConfig(runtime=parse_accelerator("L4"), git_ref="v0.3.8")
-    cells = build_bootstrap_cells(
+def test_build_remote_script_gpu_and_tpu():
+    gpu_job = ColabJobConfig(runtime=parse_accelerator("L4"), git_ref="v0.3.9")
+    script = build_remote_script(
         "pre_tinystories_1m_1ep_mist",
         gpu_job,
-        env_values={"HF_TOKEN": "hf_secret_123", "UNRELATED": "ignored"},
         no_wandb=True,
     )
-    assert len(cells) == 4
-    assert "nvidia-smi" in cells[0]
-    assert "alien-ink.git@v0.3.8" in cells[1]
-    assert "torch_xla" not in cells[1]
-    assert "hf_secret_123" in cells[2]
-    assert "UNRELATED" not in cells[2]
-    assert "colab_l4" in cells[3]
-    assert "with_wandb(enabled=False)" in cells[3]
-
-    redacted = redact_cells(cells, ["hf_secret_123"])
-    assert all("hf_secret_123" not in c for c in redacted)
-    assert "***REDACTED***" in redacted[2]
+    assert "nvidia-smi" in script
+    assert "alien-ink.git@v0.3.9" in script
+    assert "torch_xla" not in script
+    assert "colab_l4" in script
+    assert "with_wandb(enabled=False)" in script
+    assert "manifest.train()" in script
 
     tpu_job = ColabJobConfig(runtime=parse_accelerator("TPU_V5E"))
-    tpu_cells = build_bootstrap_cells("pre_tinystories_1m_1ep_mist", tpu_job)
-    assert "COLAB_TPU_ADDR" in tpu_cells[0]
-    assert "torch_xla" in tpu_cells[1]
-    assert "colab_tpu_v5e" in tpu_cells[2]
+    tpu_script = build_remote_script("pre_tinystories_1m_1ep_mist", tpu_job)
+    assert "COLAB_TPU_ADDR" in tpu_script
+    assert "torch_xla" in tpu_script
+    assert "colab_tpu_v5e" in tpu_script
 
 
-def test_client_lifecycle_and_guaranteed_teardown():
-    base = "https://colab.test/v1beta"
-    http = _FakeHttpClient(
-        {
-            ("GET", f"{base}/runtimespecs"): _FakeResponse(
-                {"runtimeSpecs": [{"name": "specs/l4", "acceleratorType": "GPU", "acceleratorModel": "L4"}]}
-            ),
-            ("POST", f"{base}/runtimes"): _FakeResponse(
-                {
-                    "name": "runtimes/rt-42",
-                    "state": "ACTIVE",
-                    "connectionInfo": {"url": "https://rt-42.colab.test", "token": "tok-1"},
-                }
-            ),
-            ("DELETE", f"{base}/runtimes/rt-42"): _FakeResponse({}),
-        }
-    )
+def test_build_colab_cmd_and_session_lifecycle():
+    assert build_colab_cmd(["new", "-s", "s1", "--gpu", "L4"]) == [
+        "colab",
+        "new",
+        "-s",
+        "s1",
+        "--gpu",
+        "L4",
+    ]
+    assert build_colab_cmd(["new", "-s", "s1"], auth="adc") == [
+        "colab",
+        "--auth=adc",
+        "new",
+        "-s",
+        "s1",
+    ]
 
-    specs = list_runtime_specs("oauth-tok", api_base=base, http_client=http)
-    assert len(specs) == 1 and specs[0].accelerator_model == "L4"
+    calls: list[list[str]] = []
 
-    rt = create_runtime("oauth-tok", parse_accelerator("L4"), api_base=base, http_client=http)
-    assert rt.runtime_id == "runtimes/rt-42"
-    assert rt.connection.base_url == "https://rt-42.colab.test"
-    delete_runtime("oauth-tok", rt.runtime_id, api_base=base, http_client=http)
+    def _runner(cmd: list[str]) -> int:
+        calls.append(cmd)
+        return 0
 
     with pytest.raises(RuntimeError, match="boom"):
-        with colab_runtime("oauth-tok", parse_accelerator("L4"), api_base=base, http_client=http):
+        with colab_session("demo-s", parse_accelerator("L4"), auth="adc", runner=_runner):
             raise RuntimeError("boom")
 
-    assert http.calls.count(("DELETE", f"{base}/runtimes/rt-42")) == 2
+    assert calls == [
+        ["colab", "--auth=adc", "new", "-s", "demo-s", "--gpu", "L4"],
+        ["colab", "--auth=adc", "stop", "-s", "demo-s"],
+    ]
+
+    with pytest.raises(ColabCliError):
+        exec_script("demo-s", Path("train.py"), runner=lambda _cmd: 2)
 
 
-def test_kernel_execute_and_download_directory(tmp_path: Path):
-    conn = ConnectionInfo(base_url="https://rt.colab.test", token="tok")
-    http = _FakeHttpClient(
-        {
-            ("POST", "https://rt.colab.test/api/kernels"): _FakeResponse({"id": "k-1"}),
-            ("GET", "https://rt.colab.test/api/contents/output/train/demo"): _FakeResponse(
-                {
-                    "type": "directory",
-                    "content": [
-                        {"name": "run_config.json", "path": "output/train/demo/run_config.json"},
-                        {"name": "weights.bin", "path": "output/train/demo/weights.bin"},
-                    ],
-                }
-            ),
-            ("GET", "https://rt.colab.test/api/contents/output/train/demo/run_config.json"): _FakeResponse(
-                {"type": "file", "format": "text", "content": '{"ok": true}'}
-            ),
-            ("GET", "https://rt.colab.test/api/contents/output/train/demo/weights.bin"): _FakeResponse(
-                {
-                    "type": "file",
-                    "format": "base64",
-                    "content": base64.b64encode(b"\x00\x01\x02").decode("ascii"),
-                }
-            ),
-        }
+def test_run_manifest_on_colab_end_to_end_and_download(tmp_path: Path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HF_TOKEN", "hf_secret_123")
+    monkeypatch.delenv("WANDB_API_KEY", raising=False)
+
+    calls: list[list[str]] = []
+
+    def _fake_runner(cmd: list[str]) -> int:
+        calls.append(cmd)
+        if "download" in cmd:
+            local_archive = Path(cmd[-1])
+            src_dir = tmp_path / "_fake_remote_out"
+            src_dir.mkdir(parents=True, exist_ok=True)
+            (src_dir / "run_config.json").write_text('{"ok": true}', encoding="utf-8")
+            with tarfile.open(local_archive, "w:gz") as tf:
+                tf.add(src_dir, arcname=".")
+        return 0
+
+    job = ColabJobConfig(
+        runtime=parse_accelerator("L4"),
+        session_name="test-session",
+        auth="oauth2",
     )
+    res = run_manifest_on_colab(
+        "pre_tinystories_1m_1ep_mist",
+        job=job,
+        no_wandb=True,
+        runner=_fake_runner,
+    )
+    assert res.dry_run is False
+    assert res.session_name == "test-session"
+    assert len(res.downloaded_files) == 1
+    assert res.downloaded_files[0].read_text(encoding="utf-8") == '{"ok": true}'
 
-    assert create_kernel(conn, http_client=http) == "k-1"
-
-    class _FakeWS:
-        def __init__(self, messages: list[dict]) -> None:
-            self._messages = list(messages)
-            self.msg_id: str | None = None
-
-        async def send(self, raw: str) -> None:
-            self.msg_id = json.loads(raw)["header"]["msg_id"]
-
-        async def recv(self) -> str:
-            msg = dict(self._messages.pop(0))
-            msg["parent_header"] = {"msg_id": self.msg_id}
-            return json.dumps(msg)
-
-    @asynccontextmanager
-    async def _fake_connect(url: str, **kwargs):
-        yield _FakeWS(
-            [
-                {"msg_type": "stream", "content": {"name": "stdout", "text": "hello\n"}},
-                {"msg_type": "status", "content": {"execution_state": "idle"}},
-            ]
-        )
-
-    chunks: list[str] = []
-    res = execute_code(conn, "k-1", "print('hello')", on_stdout=chunks.append, ws_connect=_fake_connect)
-    assert res.status == "ok"
-    assert res.stdout == "hello\n"
-    assert chunks == ["hello\n"]
-
-    downloaded = download_directory(conn, "output/train/demo", tmp_path / "demo", http_client=http)
-    assert len(downloaded) == 2
-    assert (tmp_path / "demo" / "run_config.json").read_text() == '{"ok": true}'
-    assert (tmp_path / "demo" / "weights.bin").read_bytes() == b"\x00\x01\x02"
+    subcommands = [c[2] for c in calls]  # ['colab', '--auth=oauth2', <subcmd>, ...]
+    assert subcommands == ["new", "exec", "exec", "download", "stop"]
+    assert "--env" in calls[1]
+    assert "HF_TOKEN=hf_secret_123" in calls[1]
 
 
 def test_device_tpu_precision_and_colab_hardware_profiles():
@@ -214,18 +162,23 @@ def test_device_tpu_precision_and_colab_hardware_profiles():
         hw.validate()
 
 
-def test_zdeck_colab_dry_run(capsys):
+def test_zdeck_colab_dry_run(capsys, monkeypatch):
     from alien_ink.launch import launch
 
+    monkeypatch.setenv("HF_TOKEN", "hf_super_secret")
     result = launch(
         "pre_tinystories_1m_1ep_mist",
         colab=True,
         colab_accelerator="L4",
+        colab_auth="adc",
         dry_run=True,
         no_wandb=True,
     )
     assert result.dry_run is True
-    assert result.runtime_id is None
+    assert result.session_name is None
     out = capsys.readouterr().out
     assert "dry run  colab (GPU/L4)" in out
+    assert "colab --auth=adc new -s" in out
+    assert "--env HF_TOKEN=***REDACTED***" in out
+    assert "hf_super_secret" not in out
     assert "colab_l4" in out

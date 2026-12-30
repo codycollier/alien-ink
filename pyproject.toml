@@ -41,12 +41,6 @@ Homepage = "https://pypi.org/project/alien-ink/"
 Repository = "https://github.com/codycollier/alien-ink"
 
 [project.optional-dependencies]
-colab = [
-    "google-auth>=2.29",
-    "google-auth-oauthlib>=1.2",
-    "httpx>=0.27",
-    "websockets>=12.0",
-]
 inkling = ["transformers==5.27.1", "peft==0.22.0"]
 test = [
     "pytest",

@@ -22,7 +22,13 @@ def add_run_arguments(parser):
     parser.add_argument(
         "--colab-accelerator",
         default="T4",
-        help="Colab accelerator shorthand (T4, L4, A100, H100, TPU_V5E, TPU_V6E, CPU)",
+        help="Colab accelerator shorthand (T4, L4, G4, A100, H100, TPU_V5E, TPU_V6E, CPU)",
+    )
+    parser.add_argument(
+        "--colab-auth",
+        choices=("oauth2", "adc"),
+        default=None,
+        help="Colab CLI auth strategy (default: colab CLI default oauth2)",
     )
     parser.add_argument(
         "--colab-git-ref",
@@ -55,6 +61,7 @@ def launch(
     no_wandb=False,
     colab=False,
     colab_accelerator="T4",
+    colab_auth=None,
     colab_git_ref="main",
     colab_hardware=None,
     colab_keep_alive=False,
@@ -69,6 +76,7 @@ def launch(
             hardware_profile=colab_hardware,
             teardown_on_exit=not colab_keep_alive,
             download_outputs=not colab_no_download,
+            auth=colab_auth,
         )
         return run_manifest_on_colab(
             deck,
