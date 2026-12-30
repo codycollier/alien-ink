@@ -18,9 +18,17 @@ accelerators supported by `alien_ink/colab/`.
     --scopes=openid,https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/userinfo.email,https://www.googleapis.com/auth/colaboratory
 
 # dry-run and launch a manifest on Colab
-> python bin/zdeck.py run <manifest> --colab --colab-accelerator L4 --dry-run
-> python bin/zdeck.py run <manifest> --colab --colab-accelerator L4
-> python bin/zdeck.py run <manifest> --colab --colab-accelerator TPU_V5E --colab-auth adc
+> uv run python bin/zdeck.py run <manifest> --colab --colab-accelerator L4 --dry-run
+> uv run python bin/zdeck.py run <manifest> --colab --colab-accelerator L4
+> uv run python bin/zdeck.py run <manifest> --colab --colab-accelerator TPU_V5E --colab-auth adc
+
+# quick CLI + GPU smoke test (~15s)
+> colab new -s smoke --gpu T4
+> echo "import torch; print(torch.cuda.get_device_name(0))" | colab exec -s smoke
+> colab stop -s smoke
+
+# short end-to-end zdeck test run
+> uv run python bin/zdeck.py run pre_tinystories_1m_5k_mist --colab --colab-accelerator T4 --no-wandb
 ```
 
 ## Runtime Options

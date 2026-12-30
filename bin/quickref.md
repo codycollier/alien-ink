@@ -1,6 +1,6 @@
 # Quick Reference
 
-## xdeck
+## xdeck - single model training operations
 
 ```text
 > ./bin/xdeck.py list
@@ -18,7 +18,7 @@
 > ./bin/xdeck.py check
 ```
 
-## zdeck
+## zdeck - research experiments
 
 ```text
 > ./bin/zdeck.py list
@@ -30,4 +30,22 @@
 > ./bin/zdeck.py check pre_tinystories_1m_1ep_mist
 > ./bin/zdeck.py run pre_tinystories_1m_1ep_mist --dry-run
 > ./bin/zdeck.py run pre_tinystories_1m_1ep_mist
+```
+
+## colab - remote GPU/TPU runs
+
+```text
+# verify auth (triggers oauth2 browser flow on first run)
+> colab sessions
+> colab whoami
+
+# quick CLI + GPU smoke test (~15s)
+> colab new -s smoke --gpu T4
+> echo "import torch; print(torch.cuda.get_device_name(0))" | colab exec -s smoke
+> colab stop -s smoke
+
+# dry-run and short end-to-end zdeck run on Colab
+> ./bin/zdeck.py run pre_tinystories_1m_5k_mist --colab --colab-accelerator T4 --no-wandb --dry-run
+> ./bin/zdeck.py run pre_tinystories_1m_5k_mist --colab --colab-accelerator T4 --no-wandb
+> ./bin/zdeck.py run pre_tinystories_1m_1ep_mist --colab --colab-accelerator L4
 ```
