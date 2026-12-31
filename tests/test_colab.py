@@ -120,6 +120,11 @@ def test_run_manifest_on_colab_end_to_end_and_download(tmp_path: Path, monkeypat
 
     def _fake_runner(cmd: list[str]) -> int:
         calls.append(cmd)
+        if "exec" in cmd:
+            script = Path(cmd[cmd.index("-f") + 1])
+            if script.name == "archive.py":
+                expected = "/content/output/train/pre-tinystories-1m-1ep-mist"
+                assert f"src = {expected!r}" in script.read_text()
         if "download" in cmd:
             local_archive = Path(cmd[-1])
             src_dir = tmp_path / "_fake_remote_out"

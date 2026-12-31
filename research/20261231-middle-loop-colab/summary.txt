@@ -1,0 +1,13 @@
+-------------------------------------------------------------------------------
+>> status: completed
+   steps: 77,328 / 77,328
+   tokens/step: 16,384
+   tokens trained (estimated): 1,266,941,952
+   train loss: 2.298321
+   runtime: 23,349.11s
+   steps/sec: 3.3118
+   tokens/sec: 54,260.8
+   TFLOP/s (est.): 0.164
+   MFU (est.): 0.3%
+   accelerator: Tesla T4 (fp16, world_size=1)
+   run summary: /content/output/train/pre-tinystories-middle-loop-3ep-mist/run_summary.json

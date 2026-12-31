@@ -189,7 +189,8 @@ def run_manifest_on_colab(
                 runner=runner,
             )
             if job.download_outputs:
-                remote_dir = f"/content/{manifest.output_dir().as_posix().lstrip('/')}"
+                relative_dir = manifest.output_dir().relative_to(Path.cwd())
+                remote_dir = (Path("/content") / relative_dir).as_posix()
                 remote_archive = f"/tmp/{manifest.run_name}.tar.gz"
                 archive_script = tmp_dir / "archive.py"
                 archive_script.write_text(
