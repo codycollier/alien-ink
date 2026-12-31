@@ -172,8 +172,9 @@ def build_remote_script(
     if hw_profile:
         lines.extend(
             [
+                "from dataclasses import asdict",
                 "from alien_ink.hf import manifest as _m",
-                f"manifest = manifest.with_hardware(getattr(_m, {hw_profile!r})())",
+                f"manifest = manifest.with_hardware(**asdict(getattr(_m, {hw_profile!r})()))",
             ]
         )
     if no_wandb:

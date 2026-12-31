@@ -122,6 +122,26 @@ def exec_script(
     _run_cmd(cmd, runner=runner, log_path=log_path)
 
 
+def upload_file(
+    session_name: str,
+    local_path: Path,
+    remote_path: str,
+    *,
+    auth: AuthStrategy | None = None,
+    binary: str = "colab",
+    runner: CommandRunner | None = None,
+) -> None:
+    """Upload a single local file to a Colab session."""
+    if not local_path.is_file():
+        raise FileNotFoundError(f"Local file not found for Colab upload: {local_path}")
+    cmd = build_colab_cmd(
+        ["upload", "-s", session_name, str(local_path), remote_path],
+        auth=auth,
+        binary=binary,
+    )
+    _run_cmd(cmd, runner=runner)
+
+
 def download_file(
     session_name: str,
     remote_path: str,

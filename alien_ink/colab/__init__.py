@@ -9,6 +9,7 @@ from alien_ink.colab.cli import (
     new_session,
     require_colab_cli,
     stop_session,
+    upload_file,
 )
 from alien_ink.colab.config import (
     ColabJobConfig,
@@ -35,4 +36,5 @@ __all__ = [
     "require_colab_cli",
     "run_manifest_on_colab",
     "stop_session",
+    "upload_file",
 ]

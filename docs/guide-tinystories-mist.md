@@ -101,7 +101,7 @@ From the repository root, use the prepared 6,144-token tokenizer and launch
 the comparison on Mist with W&B enabled.
 
 ```bash
-./bin/xperiment-tinystories-looped-mist.py
+./bin/adhoc/xperiment-tinystories-looped-mist.py
 ```
 
 The launcher prints a background PID and timestamped log and CSV paths under
@@ -114,8 +114,8 @@ RTX 3070, depending on data preparation and throughput.
 Preview the manifests or run a short local check with W&B disabled.
 
 ```bash
-./bin/xperiment-tinystories-looped-mist.py --dry-run
-./bin/xperiment-tinystories-looped-mist.py --foreground --no-wandb --train-samples 128
+./bin/adhoc/xperiment-tinystories-looped-mist.py --dry-run
+./bin/adhoc/xperiment-tinystories-looped-mist.py --foreground --no-wandb --train-samples 128
 ```
 
 Use Ctrl-C in the foreground or `kill -INT <PID>` in the background to stop

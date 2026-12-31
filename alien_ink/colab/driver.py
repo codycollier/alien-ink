@@ -16,6 +16,7 @@ from alien_ink.colab.cli import (
     download_file,
     exec_script,
     require_colab_cli,
+    upload_file,
 )
 from alien_ink.colab.config import ColabJobConfig, build_remote_script
 from alien_ink.zdeck import load_manifest
@@ -41,6 +42,24 @@ def _make_session_name(run_name: str, explicit: str | None) -> str:
         return explicit.strip()
     slug = "".join(c if c.isalnum() or c in "-_" else "-" for c in run_name)[:32].strip("-")
     return f"alien-ink-{slug or 'run'}-{uuid.uuid4().hex[:6]}"
+
+
+def _build_extract_tokenizer_script(remote_archive: str, remote_dir: str) -> str:
+    return (
+        "import os, tarfile\n"
+        f"os.makedirs({remote_dir!r}, exist_ok=True)\n"
+        f"with tarfile.open({remote_archive!r}, 'r:gz') as tf:\n"
+        f"    tf.extractall({remote_dir!r}, filter='data')\n"
+        f"print('Extracted tokenizer to', {remote_dir!r})\n"
+    )
+
+
+def _local_tokenizer_dir(manifest) -> Path | None:
+    tok = getattr(manifest.model, "tokenizer_name", None)
+    if not tok:
+        return None
+    path = Path(tok)
+    return path if path.is_dir() else None
 
 
 def _build_archive_script(remote_dir: str, archive_path: str) -> str:
@@ -131,6 +150,34 @@ def run_manifest_on_colab(
             binary=binary,
             runner=runner,
         ):
+            tok_dir = _local_tokenizer_dir(manifest)
+            if tok_dir is not None:
+                tok_archive = tmp_dir / "tokenizer.tar.gz"
+                with tarfile.open(tok_archive, "w:gz") as tf:
+                    tf.add(tok_dir, arcname=".")
+                remote_tok_archive = "/tmp/tokenizer.tar.gz"
+                remote_tok_dir = f"/content/{tok_dir.as_posix().lstrip('/')}"
+                upload_file(
+                    session_name,
+                    tok_archive,
+                    remote_tok_archive,
+                    auth=job.auth,
+                    binary=binary,
+                    runner=runner,
+                )
+                extract_script = tmp_dir / "extract_tokenizer.py"
+                extract_script.write_text(
+                    _build_extract_tokenizer_script(remote_tok_archive, remote_tok_dir),
+                    encoding="utf-8",
+                )
+                exec_script(
+                    session_name,
+                    extract_script,
+                    timeout=0,
+                    auth=job.auth,
+                    binary=binary,
+                    runner=runner,
+                )
             exec_script(
                 session_name,
                 train_script,

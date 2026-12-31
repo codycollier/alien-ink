@@ -49,3 +49,15 @@
 > ./bin/zdeck.py run pre_tinystories_1m_5k_mist --colab --colab-accelerator T4 --no-wandb
 > ./bin/zdeck.py run pre_tinystories_1m_1ep_mist --colab --colab-accelerator L4
 ```
+
+## Upcoming experiments
+
+```text
+# colab A100 — 3-epoch middle-loop TinyStories (push manifest to main first)
+> ./bin/zdeck.py run pre_tinystories_middle_loop_3ep_mist --colab --colab-accelerator A100 --dry-run
+> ./bin/zdeck.py run pre_tinystories_middle_loop_3ep_mist --colab --colab-accelerator A100
+
+# local mist — 3-epoch middle-loop TinyStories
+> ./bin/zdeck.py run pre_tinystories_middle_loop_3ep_mist --dry-run
+> ./bin/zdeck.py run pre_tinystories_middle_loop_3ep_mist
+```

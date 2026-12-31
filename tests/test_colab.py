@@ -182,3 +182,22 @@ def test_zdeck_colab_dry_run(capsys, monkeypatch):
     assert "--env HF_TOKEN=***REDACTED***" in out
     assert "hf_super_secret" not in out
     assert "colab_l4" in out
+
+
+def test_upload_file_builds_expected_cmd(tmp_path):
+    from alien_ink.colab import upload_file
+
+    local = tmp_path / "tok.tar.gz"
+    local.write_bytes(b"abc")
+    seen: list[list[str]] = []
+    upload_file(
+        "sess-1",
+        local,
+        "/tmp/tokenizer.tar.gz",
+        auth="oauth2",
+        runner=lambda cmd: (seen.append(cmd), 0)[1],
+    )
+    assert seen == [
+        ["colab", "--auth=oauth2", "upload", "-s", "sess-1", str(local), "/tmp/tokenizer.tar.gz"]
+    ]
+

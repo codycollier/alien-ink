@@ -20,8 +20,8 @@ Prepare the shared tokenizer once if missing. From the repository root run
 
 ```sh
 .venv/bin/python bin/prepare-tinystories-tokenizer.py
-bin/xperiment-tinystories-moe-mist.py --smoke
-bin/xperiment-tinystories-moe-routing-mist.py --smoke
+bin/adhoc/xperiment-tinystories-moe-mist.py --smoke
+bin/adhoc/xperiment-tinystories-moe-routing-mist.py --smoke
 ```
 
 Smoke mode runs ten optimizer steps per model, evaluates on 32 stories
