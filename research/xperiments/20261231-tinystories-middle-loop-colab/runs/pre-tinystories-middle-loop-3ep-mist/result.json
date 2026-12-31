@@ -1,0 +1,74 @@
+{
+  "artifacts": {
+    "run_config.json": {
+      "path": "research/xperiments/20261231-tinystories-middle-loop-colab/runs/pre-tinystories-middle-loop-3ep-mist/run_config.json",
+      "retained": true,
+      "sha256": "123878824b55f49c47a29440b7cba943e3b32c4fa63d5d863211e1971fe8b069",
+      "size": 503
+    },
+    "run_summary.json": {
+      "path": "research/xperiments/20261231-tinystories-middle-loop-colab/runs/pre-tinystories-middle-loop-3ep-mist/run_summary.json",
+      "retained": true,
+      "sha256": "5e43ba2e041845edb53503424b6626088de15bb8a59415af12ed5ad2f0f9ff45",
+      "size": 275
+    },
+    "validation.csv": {
+      "path": "research/xperiments/20261231-tinystories-middle-loop-colab/runs/pre-tinystories-middle-loop-3ep-mist/validation.csv",
+      "retained": true,
+      "sha256": "42981d183b278aae43595034cd3a555882fadbf09dbba2720338bdd857786fba",
+      "size": 466
+    }
+  },
+  "case": "middle-loop-colab",
+  "evaluation": {
+    "block_size": 512,
+    "completion_eval_path": null,
+    "eval_source": null,
+    "max_eval_samples": null,
+    "metric": "exp(eval_loss)",
+    "mode": "subset",
+    "respect_document_boundaries": null,
+    "seed": null,
+    "stream_shuffle_buffer": null,
+    "tokenizer": null,
+    "tokenizer_sha256": null
+  },
+  "metrics": {
+    "best_perplexity": 8.521267,
+    "final_eval_loss": 2.142565,
+    "final_perplexity": 8.521267,
+    "tokens_per_sec": 54260.8,
+    "tokens_trained": 1266941952,
+    "train_loss": 2.298321,
+    "train_runtime_sec": 23349.11,
+    "trainable_params": 731088
+  },
+  "provenance": {
+    "created_at_unix": null,
+    "dataset_revision": null,
+    "estimated_end_unix": null,
+    "git": null,
+    "gpu_count": 1,
+    "gpu_name": "Tesla T4",
+    "gpu_timezone": null,
+    "hardware": "Colab high-RAM",
+    "precision": "fp16",
+    "runner_args": null,
+    "software": null,
+    "tokenizer_digest_source": null
+  },
+  "run_name": "pre-tinystories-middle-loop-3ep-mist",
+  "schema_version": 1,
+  "slug": "20261231-tinystories-middle-loop-colab",
+  "sources": {
+    "best_perplexity": "validation.csv",
+    "final_eval_loss": "validation.csv",
+    "final_perplexity": "validation.csv",
+    "tokens_per_sec": "run_summary.json",
+    "tokens_trained": "run_summary.json",
+    "train_loss": "run_summary.json",
+    "train_runtime_sec": "run_summary.json",
+    "trainable_params": "run_config.json"
+  },
+  "status": "completed"
+}

@@ -1,4 +1,4 @@
-# TinyStories middle loop on Colab · 2026-12-31
+## Colab findings
 
 The third epoch reduced validation perplexity by 4.3%. The best observed
 value was 8.521 at steps 77,325 and 77,328. The last 5,155-step interval
@@ -27,3 +27,12 @@ improved perplexity by only 0.21%. Gains slowed toward the end of the schedule.
   checkpoint reload. The model uses tied embeddings. Reload could not be
   verified because archive creation failed before automatic VM teardown.
   No weights were recovered.
+
+## Evidence
+
+The run configuration and summary JSON files are partial reconstructions
+from the CLI [summary](summary.txt), the original [validation log](validation.csv),
+the recorded observations above and the [training manifest](
+../../../alien_ink/zdeck/pre_tinystories_middle_loop_3ep_mist.py).
+The archived validation curve keeps the step, validation loss and perplexity
+columns under xdeck names. The original CSV also includes training loss.

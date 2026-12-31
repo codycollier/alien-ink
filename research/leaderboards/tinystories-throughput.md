@@ -12,3 +12,9 @@
 | 4 | [middle-loop](../xperiments/20261229-tinystories-middle-loop/report.md) · [pre-tinystories-middle-loop-mist-20261229-220641-670215](../xperiments/20261229-tinystories-middle-loop/runs/pre-tinystories-middle-loop-mist-20261229-220641-670215/result.json) | 731,088 | 8.803765 | 84,836.607593 | 24,889.8439 | 0.945927 |
 | 5 | [4x2](../xperiments/20261226-tinystories-looped-extended/report.md) · [pre-tinystories-looped-4x2-extended-mist-20261226-212852-748936](../xperiments/20261226-tinystories-looped-extended/runs/pre-tinystories-looped-4x2-extended-mist-20261226-212852-748936/result.json) | 731,088 | 8.856954 | 81,022.92944 | 26,061.387 | — |
 | 6 | [8x1](../xperiments/20261227-tinystories-standard-baseline/report.md) · [pre-tinystories-gpt-neo-8x1-extended-mist-20261227-220030-000001](../xperiments/20261227-tinystories-standard-baseline/runs/pre-tinystories-gpt-neo-8x1-extended-mist-20261227-220030-000001/result.json) | 982,800 | 7.685019 | 79,984.68345 | 26,399.6784 | 0.960941 |
+
+## Exclusions
+
+| Run | Reason |
+| --- | --- |
+| [middle-loop-colab](../xperiments/20261231-tinystories-middle-loop-colab/report.md) · [pre-tinystories-middle-loop-3ep-mist](../xperiments/20261231-tinystories-middle-loop-colab/runs/pre-tinystories-middle-loop-3ep-mist/result.json) | incompatible eval_source |

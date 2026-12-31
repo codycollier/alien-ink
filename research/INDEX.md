@@ -6,6 +6,7 @@
 | 2026-12-27 | [Eight independent blocks](xperiments/20261227-tinystories-standard-baseline/report.md) | [tinystories-recurrence](series/tinystories-recurrence.md) | tinystories, pretraining, gpt-neo, recurrence, parameter-sharing, architecture, mist | completed |
 | 2026-12-28 | [Recurrence at fixed parameter counts](xperiments/20261228-tinystories-recurrence/report.md) | [tinystories-recurrence](series/tinystories-recurrence.md) | tinystories, pretraining, gpt-neo, recurrence, parameter-sharing, architecture, mist | completed |
 | 2026-12-29 | [Specializing the outer layers of a looped transformer](xperiments/20261229-tinystories-middle-loop/report.md) | [tinystories-recurrence](series/tinystories-recurrence.md) | tinystories, pretraining, gpt-neo, recurrence, parameter-sharing, architecture, mist | completed |
+| 2026-12-31 | [Three epochs of middle-loop training on Colab](xperiments/20261231-tinystories-middle-loop-colab/report.md) | [tinystories-recurrence](series/tinystories-recurrence.md) | tinystories, pretraining, gpt-neo, recurrence, colab | completed |
 
 ## Leaderboards
 

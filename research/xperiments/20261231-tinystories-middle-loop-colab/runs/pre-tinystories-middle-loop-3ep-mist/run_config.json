@@ -1,0 +1,24 @@
+{
+  "accelerator": {
+    "gpu_count": 1,
+    "gpu_name": "Tesla T4",
+    "precision": "fp16"
+  },
+  "data": {
+    "block_size": 512,
+    "max_train_samples": 1900000,
+    "mode": "subset"
+  },
+  "hardware": {
+    "label": "Colab high-RAM"
+  },
+  "model_size": {
+    "trainable_params": 731088
+  },
+  "reconstruction": "Partial, from analysis.md and the training manifest",
+  "run_name": "pre-tinystories-middle-loop-3ep-mist",
+  "trainer": {
+    "eval_perplexity": true,
+    "num_train_epochs": 3
+  }
+}

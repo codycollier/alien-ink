@@ -1,0 +1,10 @@
+{
+  "global_step": 77328,
+  "reconstruction": "Partial, from summary.txt",
+  "run_name": "pre-tinystories-middle-loop-3ep-mist",
+  "status": "completed",
+  "tokens_per_sec": 54260.8,
+  "tokens_trained": 1266941952,
+  "train_loss": 2.298321,
+  "train_runtime_sec": 23349.11
+}
