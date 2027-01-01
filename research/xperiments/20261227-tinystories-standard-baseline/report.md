@@ -1,6 +1,6 @@
 # Eight independent blocks
 
-2026-12-27 · [Index](../../INDEX.md)
+2026-12-27 · [Research index](../../README.md)
 
 [Definition](
 ../../../alien_ink/xdeck/xperiments/20261227-tinystories-standard-baseline/xperiment.py)

@@ -1,6 +1,6 @@
 # Extended whole-stack looping
 
-2026-12-26 · [Index](../../INDEX.md)
+2026-12-26 · [Research index](../../README.md)
 
 [Definition](
 ../../../alien_ink/xdeck/xperiments/20261226-tinystories-looped-extended/xperiment.py)

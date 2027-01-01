@@ -3,7 +3,7 @@
 Reference material and operating guides for Alien Ink.
 
 For daily CLI commands, see [bin/quickref.md](../bin/quickref.md). For
-experiment results and leaderboards, see [research/INDEX.md](../research/INDEX.md).
+experiment results and leaderboards, see [research/README.md](../research/README.md).
 
 ## Guides
 

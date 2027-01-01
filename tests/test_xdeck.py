@@ -74,6 +74,9 @@ def test_offline(archive):
     (path / "analysis.md").write_text("Keep these notes")
     build(root)
     build(root, check=True)
+    assert (root / "README.md").exists()
+    assert not (root / "INDEX.md").exists()
+    assert f"[Control](xperiments/{slug}/report.md)" in (root / "README.md").read_text()
     assert "Keep these notes" in (path / "report.md").read_text()
     assert len(load_results(root=root)) == 2
     with (recipe_folder(root, slug) / "xperiment.py").open("a") as f:
@@ -243,6 +246,7 @@ def test_scaffold_separates_definition_and_research_records(archive):
         f"../../../alien_ink/xdeck/xperiments/{slug}/xperiment.py"
         in (record / "report.md").read_text()
     )
+    assert "[Research index](../../README.md)" in (record / "report.md").read_text()
     recipe.rename(root.parent / "backup")
     with pytest.raises(ValueError, match="without definitions"):
         build(root)

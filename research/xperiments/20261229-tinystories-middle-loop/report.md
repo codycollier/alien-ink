@@ -1,6 +1,6 @@
 # Specializing the outer layers of a looped transformer
 
-2026-12-29 · [Index](../../INDEX.md)
+2026-12-29 · [Research index](../../README.md)
 
 [Definition](
 ../../../alien_ink/xdeck/xperiments/20261229-tinystories-middle-loop/xperiment.py)

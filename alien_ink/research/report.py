@@ -201,7 +201,7 @@ def markdown(report):
     recipe_dir = f"../../../alien_ink/xdeck/xperiments/{x.slug}"
     parts = [
         "# " + x.title,
-        x.date + f" · [Index](../../INDEX.md)\n\n[Definition]({recipe_dir}/xperiment.py)",
+        x.date + f" · [Research index](../../README.md)\n\n[Definition]({recipe_dir}/xperiment.py)",
     ]
     for title, value in [
         ("Research question", x.description),
@@ -366,8 +366,8 @@ def products(root=ROOT, only=None):
         yield root / "leaderboards" / (b.slug + ".md"), render_board(b, results)
         links.append(wrap_prose(f"- [{b.title}](leaderboards/{b.slug}.md)"))
     yield (
-        root / "INDEX.md",
-        "# Xdeck\n\n"
+        root / "README.md",
+        "# Research index\n\n"
         + table(["Date", "Title", "Series", "Tags", "Status"], index)
         + "\n\n## Leaderboards\n\n"
         + "\n".join(links)
