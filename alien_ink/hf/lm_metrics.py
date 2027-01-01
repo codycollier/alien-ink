@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from functools import lru_cache
 from typing import Any
 
 import torch
@@ -40,18 +41,118 @@ def decoded_target_bytes(
                 skip_special_tokens=True,
                 clean_up_tokenization_spaces=False,
             )
-            # Replacement characters can mean an incomplete byte fallback at
-            # a score-mask boundary, so their UTF-8 length is not trustworthy.
-            if "\ufffd" in text:
-                return None
             byte_count += len(text.encode("utf-8"))
     except (AttributeError, TypeError, ValueError, UnicodeError):
         return None
     return byte_count
 
 
+def _byte_level_inverse(tokenizer: Any) -> dict[str, int] | None:
+    """Return the reversible byte alphabet for a ByteLevel BPE tokenizer."""
+    byte_decoder = getattr(tokenizer, "byte_decoder", None)
+    if isinstance(byte_decoder, dict):
+        return byte_decoder
+    backend = getattr(tokenizer, "backend_tokenizer", None)
+    if backend is None:
+        backend = getattr(tokenizer, "_tokenizer", None)
+    decoder = getattr(backend, "decoder", None)
+    if type(decoder).__name__ != "ByteLevel":
+        return None
+    return _gpt2_byte_level_inverse()
+
+
+@lru_cache(maxsize=1)
+def _gpt2_byte_level_inverse() -> dict[str, int]:
+    # GPT-2's ByteLevel alphabet maps all 256 bytes to distinct Unicode code
+    # points. Invert that reversible mapping so partial UTF-8 tokens can be
+    # counted without decoding them into replacement characters.
+    visible = list(range(ord("!"), ord("~") + 1))
+    visible += list(range(ord("¡"), ord("¬") + 1))
+    visible += list(range(ord("®"), ord("ÿ") + 1))
+    codepoints = list(visible)
+    extra = 0
+    for byte in range(256):
+        if byte not in visible:
+            visible.append(byte)
+            codepoints.append(256 + extra)
+            extra += 1
+    return {chr(codepoint): byte for byte, codepoint in zip(visible, codepoints)}
+
+
+def _byte_level_token_bytes(
+    token_id: int,
+    tokenizer: Any,
+    inverse: dict[str, int],
+    cache: dict[int, int | None],
+) -> int | None:
+    if token_id in cache:
+        return cache[token_id]
+    try:
+        piece = tokenizer.convert_ids_to_tokens(int(token_id))
+        if not isinstance(piece, str):
+            cache[token_id] = None
+            return None
+        if any(char not in inverse for char in piece):
+            cache[token_id] = None
+            return None
+        size = len(piece)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        cache[token_id] = None
+        return None
+    cache[token_id] = size
+    return size
+
+
+def _run_byte_count(
+    token_ids: list[int],
+    tokenizer: Any,
+    byte_level_inverse: dict[str, int] | None,
+    byte_length_cache: dict[int, int | None],
+) -> int | None:
+    if byte_level_inverse is not None:
+        sizes = [
+            _byte_level_token_bytes(token_id, tokenizer, byte_level_inverse, byte_length_cache)
+            for token_id in token_ids
+        ]
+        return None if any(size is None for size in sizes) else sum(sizes)
+    # Non-ByteLevel tokenizers use their normalized, context-aware decoder.
+    # Replacement characters from byte-fallback IDs indicate an incomplete
+    # scored run; a literal U+FFFD token remains ordinary decoded text.
+    try:
+        text = tokenizer.decode(
+            token_ids,
+            skip_special_tokens=True,
+            clean_up_tokenization_spaces=False,
+        )
+    except (AttributeError, TypeError, ValueError, UnicodeError):
+        return None
+    if "\ufffd" in text:
+        convert = getattr(tokenizer, "convert_ids_to_tokens", None)
+        if not callable(convert):
+            return None
+        try:
+            pieces = convert(token_ids)
+            if isinstance(pieces, str):
+                pieces = [pieces]
+        except (AttributeError, TypeError, ValueError):
+            return None
+        if any(
+            isinstance(piece, str)
+            and len(piece) == 6
+            and piece.startswith("<0x")
+            and piece.endswith(">")
+            for piece in pieces
+        ):
+            return None
+    return len(text.encode("utf-8"))
+
+
 def causal_lm_batch_stats(
-    *, logits: torch.Tensor, labels: torch.Tensor, tokenizer: Any
+    *,
+    logits: torch.Tensor,
+    labels: torch.Tensor,
+    tokenizer: Any,
+    byte_length_cache: dict[int, int | None] | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     """Return per-row (all-token NLL, text-token NLL, token count, byte count).
 
@@ -90,6 +191,9 @@ def causal_lm_batch_stats(
         text_active = active & ~special
     byte_counts: list[int] = []
     bpb_masks: list[list[bool]] = []
+    byte_level_inverse = _byte_level_inverse(tokenizer)
+    if byte_length_cache is None:
+        byte_length_cache = {}
     cpu_targets = targets.detach().cpu().tolist()
     cpu_active = text_active.detach().cpu().tolist()
     for row_ids, row_mask in zip(cpu_targets, cpu_active):
@@ -105,8 +209,9 @@ def causal_lm_batch_stats(
             if scored:
                 run.append((index, int(token_id)))
             elif run:
-                count = decoded_target_bytes(
-                    [token for _, token in run], tokenizer, special_token_ids=special_ids
+                count = _run_byte_count(
+                    [token for _, token in run], tokenizer,
+                    byte_level_inverse, byte_length_cache,
                 )
                 if count is None:
                     total = -1
@@ -117,8 +222,9 @@ def causal_lm_batch_stats(
                         bpb_mask[run_index] = True
                 run = []
         if run:
-            count = decoded_target_bytes(
-                [token for _, token in run], tokenizer, special_token_ids=special_ids
+            count = _run_byte_count(
+                [token for _, token in run], tokenizer,
+                byte_level_inverse, byte_length_cache,
             )
             if count is None:
                 total = -1

@@ -147,8 +147,10 @@ def test_completion_sft_logs_text_metrics_on_cpu(tmp_path, tokenizer, monkeypatc
     )
     trainer, summary = sft.finetune(config, use_wandb=False, env_files=())
     assert any("train_bpb" in row for row in trainer.state.log_history)
+    assert any("train_likelihood_loss" in row for row in trainer.state.log_history)
     assert any("eval_bpb" in row for row in trainer.state.log_history)
     assert summary.trainer_metrics["train_bpb"] > 0
+    assert summary.trainer_metrics["train_likelihood_loss"] > 0
 
 
 def run_cpu_fixture(path, mode):

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import math
-import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from importlib.metadata import version
@@ -462,50 +461,41 @@ class ModuleKeyedTrainer(Trainer):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._lm_train_stats = [0.0, 0.0, 0, 0]
-        self._lm_eval_stats = [0.0, 0.0, 0, 0]
+        self._lm_train_stats = [0.0, 0.0, 0, 0, 0]
+        self._lm_eval_stats = [0.0, 0.0, 0, 0, 0]
         self._lm_eval_pending = None
-        self._lm_bpb_available = True
-        self._lm_bpb_warning_emitted = False
+        self._lm_byte_length_cache: dict[int, int | None] = {}
 
-    def _record_lm_stats(self, model, inputs, outputs, likelihood_loss):
+    def _record_lm_stats(self, model, inputs, outputs):
         labels = inputs.get("labels")
         logits = getattr(outputs, "logits", None)
         if labels is None or logits is None or labels.ndim != 2:
             return
-        targets = labels[:, 1:]
-        token_counts = targets.ne(-100).sum(dim=1)
-        total_count = int(token_counts.sum().item())
-        token_nll = float(likelihood_loss.detach().float().item()) * total_count
         stats = causal_lm_batch_stats(
-            logits=logits, labels=labels, tokenizer=self.processing_class
+            logits=logits,
+            labels=labels,
+            tokenizer=self.processing_class,
+            byte_length_cache=self._lm_byte_length_cache,
         )
         per_row_nll, text_nll, token_counts, byte_counts = stats
+        token_nll = float(per_row_nll.detach().sum().item())
+        token_count = int(token_counts.sum().item())
         text_nll_sum = float(text_nll.detach().sum().item())
-        decoded_bytes = byte_counts.detach().cpu().tolist()
-        if any(value < 0 for value in decoded_bytes):
-            self._lm_bpb_available = False
-            if not self._lm_bpb_warning_emitted:
-                warnings.warn(
-                    "bpb is unavailable: tokenizer could not decode scored target tokens",
-                    RuntimeWarning,
-                    stacklevel=2,
-                )
-                self._lm_bpb_warning_emitted = True
-            text_bytes = 0
-        else:
-            text_bytes = sum(decoded_bytes)
+        invalid_rows = int(byte_counts.lt(0).sum().item())
+        text_bytes = int(byte_counts.clamp_min(0).sum().item())
         if model.training:
             bucket = self._lm_train_stats
             bucket[0] += token_nll
             bucket[1] += text_nll_sum
-            bucket[2] += total_count
+            bucket[2] += token_count
             bucket[3] += text_bytes
+            bucket[4] += invalid_rows
         else:
             # Per-example gathering trims duplicated rows from distributed eval.
             self._lm_eval_pending = (
                 per_row_nll.detach(), text_nll.detach(),
                 token_counts.detach(), byte_counts.clamp_min(0).detach(),
+                byte_counts.lt(0).long().detach(),
             )
 
     def log(self, logs, *args, **kwargs):
@@ -515,43 +505,54 @@ class ModuleKeyedTrainer(Trainer):
         )
         if eval_loss_key is not None:
             prefix = eval_loss_key[:-5]
-            token_nll, text_nll, token_count, byte_count = self._lm_eval_stats
+            token_nll, text_nll, token_count, byte_count, invalid_rows = self._lm_eval_stats
+            likelihood_loss = token_nll / token_count if token_count > 0 else None
+            if likelihood_loss is not None:
+                logs[f"{prefix}_likelihood_loss"] = likelihood_loss
             if eval_loss_key in logs and not math.isfinite(float(logs[eval_loss_key])):
                 raise ValueError(f"Non-finite validation loss: {logs[eval_loss_key]}")
             value = perplexity(token_nll, int(token_count))
             if value is not None:
                 logs[f"{prefix}_perplexity"] = value
-            if self._lm_bpb_available:
+            bpb_value = None
+            if invalid_rows == 0:
                 value = bpb(text_nll, byte_count)
                 if value is not None:
-                    logs[f"{prefix}_bpb"] = value
-            self._lm_eval_stats = [0.0, 0.0, 0, 0]
+                    bpb_value = value
+            logs[f"{prefix}_bpb_available"] = int(bpb_value is not None)
+            if bpb_value is not None:
+                logs[f"{prefix}_bpb"] = bpb_value
+            self._lm_eval_stats = [0.0, 0.0, 0, 0, 0]
         elif "loss" in logs or (
             "train_loss" in logs and self._lm_train_stats[2] > 0
         ):
             import torch
 
-            token_nll, text_nll, token_count, byte_count = self._lm_train_stats
+            token_nll, text_nll, token_count, byte_count, invalid_rows = self._lm_train_stats
             reduced = self.accelerator.reduce(
                 torch.tensor(
-                    [token_nll, text_nll, token_count, byte_count],
+                    [token_nll, text_nll, token_count, byte_count, invalid_rows],
                     dtype=torch.float64,
                     device=self.args.device,
                 ),
                 reduction="sum",
             ).cpu().tolist()
-            token_nll, text_nll, token_count, byte_count = reduced
+            token_nll, text_nll, token_count, byte_count, invalid_rows = reduced
             mean_nll = token_nll / token_count if token_count > 0 else None
             value = perplexity(token_nll, int(token_count))
             if mean_nll is not None:
-                logs["train_loss"] = mean_nll
+                logs["train_likelihood_loss"] = mean_nll
             if value is not None:
                 logs["train_perplexity"] = value
-            if self._lm_bpb_available:
+            bpb_value = None
+            if invalid_rows == 0:
                 value = bpb(text_nll, int(byte_count))
                 if value is not None:
-                    logs["train_bpb"] = value
-            self._lm_train_stats = [0.0, 0.0, 0, 0]
+                    bpb_value = value
+            logs["train_bpb_available"] = int(bpb_value is not None)
+            if bpb_value is not None:
+                logs["train_bpb"] = bpb_value
+            self._lm_train_stats = [0.0, 0.0, 0, 0, 0]
         super().log(logs, *args, **kwargs)
         if self.is_world_process_zero():
             path = Path(self.args.output_dir) / "metrics.jsonl"
@@ -568,7 +569,7 @@ class ModuleKeyedTrainer(Trainer):
         loss, outputs = super().compute_loss(
             model, inputs, return_outputs=True, **kwargs
         )
-        self._record_lm_stats(model, inputs, outputs, loss)
+        self._record_lm_stats(model, inputs, outputs)
         return (loss, outputs) if return_outputs else loss
 
     def prediction_step(self, model, inputs, prediction_loss_only, ignore_keys=None):
@@ -584,7 +585,7 @@ class ModuleKeyedTrainer(Trainer):
         return result
 
     def evaluate(self, *args, **kwargs):
-        self._lm_eval_stats = [0.0, 0.0, 0, 0]
+        self._lm_eval_stats = [0.0, 0.0, 0, 0, 0]
         return super().evaluate(*args, **kwargs)
 
     def _save(self, output_dir=None, state_dict=None) -> None:
@@ -623,7 +624,7 @@ class MixtralTrainer(ModuleKeyedTrainer):
         outputs = model(**inputs, output_router_logits=True)
         loss = outputs.loss
         likelihood_loss = loss - cfg.router_aux_loss_coef * outputs.aux_loss
-        self._record_lm_stats(model, inputs, outputs, likelihood_loss)
+        self._record_lm_stats(model, inputs, outputs)
         if not model.training:
             import torch
 
@@ -812,7 +813,9 @@ def summarize_training(
     trainer_metrics = dict(train_metrics or {})
     for log_row in getattr(getattr(trainer, "state", None), "log_history", ()):
         for key, value in log_row.items():
-            if key.startswith(("train_", "eval_")) and key.endswith(("_bpb", "_perplexity")):
+            if key.startswith(("train_", "eval_")) and key.endswith(
+                ("_bpb", "_perplexity", "_likelihood_loss")
+            ):
                 trainer_metrics[key] = value
     summary = build_run_summary(
         run_name=run_name,

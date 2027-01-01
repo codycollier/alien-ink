@@ -1,4 +1,5 @@
 import math
+from pathlib import Path
 
 import pytest
 import torch
@@ -54,6 +55,48 @@ def test_same_text_with_different_tokenizations_has_same_byte_count():
     two_pieces = Tokenizer({1: "", 2: "é"})
     assert decoded_target_bytes([1], one_piece, special_token_ids=set()) == 2
     assert decoded_target_bytes([1, 2], two_pieces, special_token_ids=set()) == 2
+
+
+def test_tinystories_bytelevel_bpe_counts_split_utf8_bytes_at_block_edges(tmp_path):
+    from runpy import run_path
+
+    from alien_ink.hf.model import load_tokenizer
+
+    train_tokenizer = run_path(
+        str(Path(__file__).resolve().parents[1] / "bin/prepare-tinystories-tokenizer.py")
+    )["train_tokenizer"]
+    trained = train_tokenizer(["ASCII only", "alpha beta"], vocab_size=270)
+    path = tmp_path / "bytelevel"
+    trained.save_pretrained(path)
+    tok = load_tokenizer(path)
+    ids = tok("é", add_special_tokens=False).input_ids
+    assert len(ids) == 2
+    assert [tok.convert_ids_to_tokens(token_id) for token_id in ids] == ["Ã", "©"]
+    assert "\ufffd" in tok.decode([ids[0]], skip_special_tokens=True)
+
+    full_labels = torch.tensor([[tok.bos_token_id, *ids]])
+    full = causal_lm_batch_stats(
+        logits=torch.zeros(1, 3, len(tok)), labels=full_labels, tokenizer=tok
+    )
+    assert full[2].tolist() == [2]
+    assert full[3].tolist() == [2]
+
+    # The final scored target of one block can be only the leading UTF-8 byte;
+    # the continuation byte at the next block's position zero is context and
+    # must not be counted as a target there.
+    first_block = causal_lm_batch_stats(
+        logits=torch.zeros(1, 2, len(tok)),
+        labels=torch.tensor([[tok.bos_token_id, ids[0]]]),
+        tokenizer=tok,
+    )
+    second_block = causal_lm_batch_stats(
+        logits=torch.zeros(1, 2, len(tok)),
+        labels=torch.tensor([[ids[1], tok.eos_token_id]]),
+        tokenizer=tok,
+    )
+    assert first_block[3].tolist() == [1]
+    assert second_block[2].tolist() == [1]  # EOS remains a scored target
+    assert second_block[3].tolist() == [0]  # continuation is unscored at shift
 
 
 def test_causal_shift_masks_prompt_and_padding_and_weights_rows_by_sums():
@@ -116,6 +159,28 @@ def test_zero_bytes_and_unsupported_decoder_are_unavailable():
     assert stats[3].tolist() == [1]
     assert stats[1].item() == pytest.approx(math.log(8))
 
+    class FallbackTokenizer:
+        all_special_ids = []
+
+        def convert_ids_to_tokens(self, ids):
+            return ["<0xE4>"]
+
+        def decode(self, ids, **kwargs):
+            return "\ufffd"
+
+    class LiteralReplacementTokenizer(FallbackTokenizer):
+        def convert_ids_to_tokens(self, ids):
+            return ["\ufffd"]
+
+    incomplete = causal_lm_batch_stats(
+        logits=logits, labels=torch.tensor([[1, 2]]), tokenizer=FallbackTokenizer()
+    )
+    literal = causal_lm_batch_stats(
+        logits=logits, labels=torch.tensor([[1, 2]]), tokenizer=LiteralReplacementTokenizer()
+    )
+    assert incomplete[3].tolist() == [-1]
+    assert literal[3].tolist() == [3]
+
 
 def test_trainer_emits_named_eval_metrics_and_train_metrics(tmp_path):
     from transformers import TrainingArguments
@@ -142,8 +207,8 @@ def test_trainer_emits_named_eval_metrics_and_train_metrics(tmp_path):
     class Rows(Dataset):
         def __init__(self):
             self.rows = [
-                {"input_ids": [1, 2, 3], "labels": [-100, 2, 3]},
                 {"input_ids": [1, 2], "labels": [-100, 2]},
+                {"input_ids": [4, 3, 3, 7], "labels": [-100, 3, 3, 7]},
             ]
 
         def __len__(self):
@@ -155,22 +220,28 @@ def test_trainer_emits_named_eval_metrics_and_train_metrics(tmp_path):
     class TinyLm(torch.nn.Module):
         def __init__(self):
             super().__init__()
-            self.embed = torch.nn.Embedding(8, 8)
-            self.head = torch.nn.Linear(8, 8)
+            self.anchor = torch.nn.Parameter(torch.zeros(()))
             self.config = type("Config", (), {"model_type": "tiny", "use_cache": False})()
 
         def forward(self, input_ids, attention_mask=None, labels=None, **kwargs):
-            logits = self.head(self.embed(input_ids))
+            logits = self.anchor * 0 + torch.zeros(*input_ids.shape, 8)
+            for row in range(input_ids.shape[0]):
+                score = 0.0 if int(input_ids[row, 0]) == 1 else math.log(7.0)
+                for position in range(input_ids.shape[1] - 1):
+                    target = int(labels[row, position + 1])
+                    if target != -100:
+                        logits[row, position, target] = score
             loss = torch.nn.functional.cross_entropy(
                 logits[:, :-1].reshape(-1, 8), labels[:, 1:].reshape(-1),
                 ignore_index=-100,
             )
             return CausalLMOutput(loss=loss, logits=logits)
 
-    tok = BatchTokenizer({1: "A", 2: "é", 3: "B", 0: "<pad>", 7: "<eos>"})
+    tok = BatchTokenizer({1: "prompt", 2: "é", 3: "B", 4: "context", 0: "<pad>", 7: "<eos>"})
     args = TrainingArguments(
         output_dir=str(tmp_path), use_cpu=True, report_to="none",
-        per_device_train_batch_size=2, per_device_eval_batch_size=2,
+        per_device_train_batch_size=1, per_device_eval_batch_size=1,
+        gradient_accumulation_steps=2,
         max_steps=1, logging_steps=1, save_strategy="no",
         eval_strategy="no", gradient_checkpointing=False,
     )
@@ -180,13 +251,52 @@ def test_trainer_emits_named_eval_metrics_and_train_metrics(tmp_path):
     )
     trainer.train()
     train_log = next(row for row in trainer.state.log_history if "train_bpb" in row)
-    assert train_log["train_bpb"] > 0
-    assert train_log["train_perplexity"] > 1
+    expected_nll = math.log(8) + 3 * math.log(2)
+    expected_text_nll = math.log(8) + 2 * math.log(2)
+    assert train_log["train_likelihood_loss"] == pytest.approx(expected_nll / 4)
+    assert train_log["train_perplexity"] == pytest.approx(math.exp(expected_nll / 4))
+    assert train_log["train_bpb"] == pytest.approx(expected_text_nll / (math.log(2) * 4))
+    assert train_log["train_bpb_available"] == 1
 
     metrics = trainer.evaluate(eval_dataset=Rows(), metric_key_prefix="eval_named")
     assert "eval_named_loss" in metrics
     assert "eval_named_perplexity" in metrics
     assert "eval_named_bpb" in metrics
+    assert metrics["eval_named_likelihood_loss"] == pytest.approx(expected_nll / 4)
+    assert metrics["eval_named_perplexity"] == pytest.approx(math.exp(expected_nll / 4))
+    assert metrics["eval_named_bpb"] == pytest.approx(
+        expected_text_nll / (math.log(2) * 4)
+    )
+    assert metrics["eval_named_loss"] == pytest.approx(2 * math.log(2))
     persisted = (tmp_path / "metrics.jsonl").read_text().splitlines()
     assert any('"train_bpb"' in row for row in persisted)
     assert any('"eval_named_bpb"' in row for row in persisted)
+
+    class BrokenDecodeTokenizer(BatchTokenizer):
+        def decode(self, ids, **kwargs):
+            raise ValueError("incomplete byte fallback")
+
+    trainer.processing_class = BrokenDecodeTokenizer(tok.pieces)
+    unavailable = trainer.evaluate(eval_dataset=Rows(), metric_key_prefix="eval_broken")
+    assert unavailable["eval_broken_bpb_available"] == 0
+    assert "eval_broken_bpb" not in unavailable
+    trainer.processing_class = tok
+    available = trainer.evaluate(eval_dataset=Rows(), metric_key_prefix="eval_after")
+    assert available["eval_after_bpb_available"] == 1
+    assert "eval_after_bpb" in available
+
+    def log_one_train_window(processing_class):
+        trainer.processing_class = processing_class
+        trainer.model.train()
+        batch = build_lm_data_collator(processing_class)([Rows()[0]])
+        loss = trainer.compute_loss(trainer.model, batch)
+        logs = {"loss": float(loss.detach())}
+        trainer.log(logs)
+        return logs
+
+    invalid_window = log_one_train_window(BrokenDecodeTokenizer(tok.pieces))
+    assert invalid_window["train_bpb_available"] == 0
+    assert "train_bpb" not in invalid_window
+    valid_window = log_one_train_window(tok)
+    assert valid_window["train_bpb_available"] == 1
+    assert valid_window["train_bpb"] > 0
