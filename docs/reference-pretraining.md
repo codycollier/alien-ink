@@ -271,6 +271,23 @@ If the counter or its resume baseline is unavailable, `estimated` indicates
 step counts multiplied by the configured tokens per optimizer step.
 Throughput and session FLOPs use the same session count.
 
+## Language-model metrics
+
+Training logs expose `loss`, `train_loss`, `train_perplexity`, and
+`train_bpb`; validation logs expose the matching `eval_` metrics. Named
+evaluation datasets retain their names (for example, `eval_completion_bpb`).
+Each Trainer log row is appended to `metrics.jsonl` in the run output; the
+latest train and evaluation values are also included in `run_summary.json`.
+Perplexity is `exp(mean token NLL)` over every scored causal target, including
+EOS. BPB sums NLL only over scored non-special text targets and divides by
+`ln(2) × UTF-8 bytes` of their tokenizer-decoded text. BOS, EOS, padding, and
+other special tokens add neither BPB bits nor bytes. Prompt-masked completion
+tokens are excluded, and packed tails discarded during data preparation never
+reach the metric collector. BPB is omitted when a tokenizer cannot decode the
+scored text or a batch has no corresponding UTF-8 bytes. Loss and perplexity
+remain available in that case. Mixtral's auxiliary router penalty remains in
+the optimization loss but is excluded from likelihood metrics.
+
 ## Adding a new training program
 
 1. Copy an existing zdeck module under `alien_ink/zdeck/`, naming it after the run (`{stage}_{family}_{corpus}_{budget}_{host}.py`).
