@@ -15,6 +15,10 @@ from transformers import GPTNeoForCausalLM
 from alien_ink.hf import ds
 from alien_ink.hf.gen import generate_completion_result
 from alien_ink.hf.model import build_model_from_scratch, load_pretrained_model, load_tokenizer
+from alien_ink.hf.model import PretrainedLmConfig
+from alien_ink.hf.completion import CompletionDataConfig
+from alien_ink.hf.sft import SftConfig
+from alien_ink.hf.trainer import CausalLmTrainerConfig
 from alien_ink.hf.tok import tokenize_and_chunk
 from alien_ink.zdeck.pre_tinystories_1m_1ep_mist import MANIFEST as EPOCH_MANIFEST
 from alien_ink.zdeck.pre_tinystories_1m_5k_mist import MANIFEST
@@ -112,6 +116,43 @@ def test_offline_training_checkpoint_and_generation(tmp_path, tokenizer, mode):
     )
 
 
+def test_completion_sft_logs_text_metrics_on_cpu(tmp_path, tokenizer, monkeypatch):
+    import json
+    from alien_ink.hf import sft
+
+    _, tok = tokenizer
+    pairs = tmp_path / "pairs.json"
+    pairs.write_text(json.dumps([
+        {"slug": "one", "prompt": "A cat", "completion": " sat."},
+        {"slug": "two", "prompt": "A dog", "completion": " ran."},
+    ]))
+    arch = MANIFEST.with_model(
+        n_positions=16, n_embd=16, n_layer=2, n_head=2,
+        intermediate_size=32, local_attention_window=4,
+    ).model
+    model = build_model_from_scratch(tok, arch, verbose=False)
+    monkeypatch.setattr(sft, "load_hub_model_and_tokenizer", lambda config: (model, tok))
+    config = SftConfig(
+        data=CompletionDataConfig(train_path=str(pairs), max_length=16),
+        model=PretrainedLmConfig(model_name="local-test-model"),
+        trainer=CausalLmTrainerConfig(
+            output_dir=tmp_path / "sft-output", run_name="sft-cpu-metrics",
+            max_steps=1, logging_steps=1, eval_steps=1, save_steps=1,
+            warmup_steps=0,
+            per_device_train_batch_size=2, per_device_eval_batch_size=2,
+            gradient_accumulation_steps=1, gradient_checkpointing=False,
+            prefer_bf16=False, prefer_fp16=False, dataloader_num_workers=0,
+            report_to="none",
+        ),
+    )
+    trainer, summary = sft.finetune(config, use_wandb=False, env_files=())
+    assert any("train_bpb" in row for row in trainer.state.log_history)
+    assert any("train_likelihood_loss" in row for row in trainer.state.log_history)
+    assert any("eval_bpb" in row for row in trainer.state.log_history)
+    assert summary.trainer_metrics["train_bpb"] > 0
+    assert summary.trainer_metrics["train_likelihood_loss"] > 0
+
+
 def run_cpu_fixture(path, mode):
     tok = load_tokenizer(path)
     raw = Dataset.from_dict({"text": STORIES * 8})
@@ -146,7 +187,14 @@ def run_cpu_fixture(path, mode):
     else:
         assert summary.global_step == 1
     assert math.isfinite(summary.train_loss)
-    assert any(math.isfinite(log.get("eval_loss", math.nan)) for log in trainer.state.log_history)
+    history = trainer.state.log_history
+    assert any(math.isfinite(log.get("eval_loss", math.nan)) for log in history)
+    assert any(math.isfinite(log.get("train_loss", math.nan)) for log in history)
+    assert any(math.isfinite(log.get("train_perplexity", math.nan)) for log in history)
+    assert any(math.isfinite(log.get("train_bpb", math.nan)) for log in history)
+    assert any(math.isfinite(log.get("eval_perplexity", math.nan)) for log in history)
+    assert any(math.isfinite(log.get("eval_bpb", math.nan)) for log in history)
+    assert "train_bpb" in summary.trainer_metrics
     model, loaded = load_pretrained_model(run.output_dir() / f"checkpoint-{summary.global_step}", "cpu", family=run.model.family)
     assert loaded.get_vocab() == tok.get_vocab()
     assert model.get_input_embeddings().weight is model.get_output_embeddings().weight

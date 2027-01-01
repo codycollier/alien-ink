@@ -271,6 +271,36 @@ If the counter or its resume baseline is unavailable, `estimated` indicates
 step counts multiplied by the configured tokens per optimizer step.
 Throughput and session FLOPs use the same session count.
 
+## Language-model metrics
+
+Training logs expose the Trainer objective `loss` alongside token-weighted
+`train_likelihood_loss`, `train_perplexity`, and `train_bpb`; validation logs
+keep the existing HF `eval_loss` and add exact token-weighted
+`eval_likelihood_loss`, `eval_perplexity`, and `eval_bpb`. Named evaluation
+datasets retain their names (for example, `eval_completion_likelihood_loss`
+and `eval_completion_bpb`).
+Each Trainer log row is appended to `metrics.jsonl` in the run output; the
+latest train and evaluation values are also included in `run_summary.json`.
+The summary's legacy top-level `train_loss` remains HF's training result;
+`trainer_metrics.train_likelihood_loss` carries the exact token-weighted value.
+Perplexity is `exp(mean token NLL)` over every scored causal target, including
+EOS. BPB sums NLL only over scored non-special text targets and divides by
+`ln(2) × UTF-8 bytes` for those targets. ByteLevel BPE token bytes are counted
+through its reversible byte alphabet, including incomplete multibyte sequences
+at packed or causal-shift boundaries. Other tokenizers use decoded, normalized
+text for each contiguous scored run; incomplete byte-fallback runs are
+unavailable rather than counted as replacement text. A scored non-special run
+that decodes to zero bytes adds neither BPB bits nor bytes. BOS, EOS, padding,
+and other special tokens add neither BPB bits nor bytes. Prompt-masked
+completion tokens are excluded, and discarded packed tails never reach the
+metric collector. `train_bpb_available` and each `eval*_bpb_available` value
+report availability for that logging window or evaluation dataset; an
+undecodable row invalidates that aggregate without suppressing later windows.
+The existing `eval_loss` remains available for checkpoint selection;
+`eval_likelihood_loss` is the explicit token-weighted likelihood metric.
+Mixtral's auxiliary router penalty remains in the optimization loss but is
+excluded from likelihood metrics.
+
 ## Adding a new training program
 
 1. Copy an existing zdeck module under `alien_ink/zdeck/`, naming it after the run (`{stage}_{family}_{corpus}_{budget}_{host}.py`).
