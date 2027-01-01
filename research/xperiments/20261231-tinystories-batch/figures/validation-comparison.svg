@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 404"><rect width="100%" height="100%" fill="white"/><g font-family="sans-serif" font-size="14" fill="#24344a"><text x="16" y="23">Validation perplexity</text>
+<path d="M65 40H765" stroke="#ddd"/><text x="8" y="45">13.38</text><text x="65" y="303" text-anchor="middle">0</text>
+<path d="M65 88H765" stroke="#ddd"/><text x="8" y="93">12.41</text><text x="205" y="303" text-anchor="middle">30931</text>
+<path d="M65 136H765" stroke="#ddd"/><text x="8" y="141">11.44</text><text x="345" y="303" text-anchor="middle">61862</text>
+<path d="M65 184H765" stroke="#ddd"/><text x="8" y="189">10.46</text><text x="485" y="303" text-anchor="middle">92794</text>
+<path d="M65 232H765" stroke="#ddd"/><text x="8" y="237">9.49</text><text x="625" y="303" text-anchor="middle">123725</text>
+<path d="M65 280H765" stroke="#ddd"/><text x="8" y="285">8.52</text><text x="765" y="303" text-anchor="middle">154656</text>
+<text x="390" y="324">Step</text>
+<polyline points="111.66,73.02 158.33,129.55 204.99,159.79 251.66,172.19 298.32,181.50 298.33,179.28 344.99,195.12 391.65,203.08 438.32,211.30 484.98,221.05 531.65,229.24 531.67,226.16 578.31,238.49 624.98,245.56 671.64,252.15 718.31,255.91 764.97,257.28 765.00,257.28 765.00,257.28" fill="none" stroke="hsl(0,70%,36%)" stroke-width="2"/><text x="65" y="345" fill="hsl(0,70%,36%)">batch-16</text>
+<polyline points="88.33,40.00 111.66,136.63 135.00,169.73 158.33,189.80 181.66,203.69 181.67,203.08 204.99,213.56 228.33,223.32 251.66,231.17 274.99,239.33 298.32,244.90 298.33,245.19 321.66,252.09 344.99,257.62 368.32,261.62 391.65,264.38 414.99,265.41 415.00,265.41 415.00,265.41" fill="none" stroke="hsl(137,70%,36%)" stroke-width="2"/><text x="65" y="367" fill="hsl(137,70%,36%)">batch-32</text>
+<polyline points="88.33,62.93 111.66,155.27 135.00,186.60 158.33,203.77 181.66,217.05 181.67,215.74 204.99,228.71 228.33,238.58 251.66,244.43 274.99,253.55 298.32,260.98 298.33,261.23 321.66,266.53 344.99,272.11 368.32,276.14 391.65,279.10 414.99,280.00 415.00,280.00" fill="none" stroke="hsl(274,70%,36%)" stroke-width="2"/><text x="65" y="389" fill="hsl(274,70%,36%)">middle-loop-colab</text>
+</g></svg>

@@ -1,0 +1,101 @@
+{
+  "artifacts": {
+    "gpu.csv": {
+      "path": "output/logs/tinystories-middle-loop-b16-mist-ny2027.gpu.csv",
+      "retained": true,
+      "sha256": "7f26cf97ba1ae2377c0551404fee1a5b78c72563a9726836f9f7868129311f32",
+      "size": 68908
+    },
+    "run_config.json": {
+      "path": "output/train/pre-tinystories-middle-loop-b16-mist-ny2027/run_config.json",
+      "retained": true,
+      "sha256": "145ac34bc2cb84fdeff47cac7ebade90dee47469d96cfcc127fb4f109ef3d87c",
+      "size": 4791
+    },
+    "run_summary.json": {
+      "path": "output/train/pre-tinystories-middle-loop-b16-mist-ny2027/run_summary.json",
+      "retained": true,
+      "sha256": "b5f86b6840a326cc6f6ce29d8979ce528dba846265108e26ca80719b8422378d",
+      "size": 1562
+    },
+    "validation.csv": {
+      "path": "output/logs/tinystories-middle-loop-b16-mist-ny2027.csv",
+      "retained": true,
+      "sha256": "464878d51b2ab7882dca830eb16ba61f49d5e3b9ced6a8617572c1e5b52d2d72",
+      "size": 1364
+    }
+  },
+  "case": "batch-16",
+  "evaluation": {
+    "block_size": 512,
+    "completion_eval_path": null,
+    "eval_source": {
+      "dataset": "roneneldan/TinyStories",
+      "name": "default",
+      "revision": "f54c09fd23315a6f9c86f9dc80f725de7d8f9c64",
+      "split": "validation",
+      "text_column": "text"
+    },
+    "max_eval_samples": 1000,
+    "metric": "exp(eval_loss)",
+    "mode": "subset",
+    "respect_document_boundaries": false,
+    "seed": 101,
+    "stream_shuffle_buffer": 10000,
+    "tokenizer": "output/tokenizers/tinystories-bpe-6144",
+    "tokenizer_sha256": "76c23523c0a79fd8d41dd5d72f3e7aa712a57f297d14c302c7fc31cfe9e35f78"
+  },
+  "metrics": {
+    "best_perplexity": 8.981214485800296,
+    "final_eval_loss": 2.1951351165771484,
+    "final_perplexity": 8.981214485800296,
+    "gpu_energy_kwh": 0.5734050863022047,
+    "gpu_kwh_per_billion_tokens": 0.4525898644346135,
+    "gpu_mean_power_w": 137.7522096128171,
+    "gpu_peak_memory_mib": 1274.0,
+    "tokens_per_sec": 84545.64646079279,
+    "tokens_trained": 1266941952,
+    "train_loss": 2.305351361512102,
+    "train_runtime_sec": 14985.3009,
+    "trainable_params": 731088
+  },
+  "provenance": {
+    "created_at_unix": 1798768930.4448225,
+    "dataset_revision": "f54c09fd23315a6f9c86f9dc80f725de7d8f9c64",
+    "estimated_end_unix": 1798783915.7457225,
+    "git": null,
+    "gpu_count": 1,
+    "gpu_name": "NVIDIA GeForce RTX 3070",
+    "gpu_timezone": "America/Chicago",
+    "hardware": "mist-rtx-3070",
+    "precision": "bf16",
+    "runner_args": null,
+    "software": {
+      "accelerate": "1.14.0",
+      "alien_ink": "0.3.10",
+      "datasets": "5.2.0",
+      "torch": "2.13.0",
+      "transformers": "5.27.1",
+      "wandb": "0.28.1"
+    },
+    "tokenizer_digest_source": "local tokenizer.json at capture"
+  },
+  "run_name": "pre-tinystories-middle-loop-b16-mist-ny2027",
+  "schema_version": 1,
+  "slug": "20261231-tinystories-batch",
+  "sources": {
+    "best_perplexity": "validation.csv",
+    "final_eval_loss": "validation.csv",
+    "final_perplexity": "validation.csv",
+    "gpu_energy_kwh": "gpu.csv (whole GPU, mean sampled watts over estimated training interval)",
+    "gpu_kwh_per_billion_tokens": "gpu.csv (whole GPU, mean sampled watts over estimated training interval)",
+    "gpu_mean_power_w": "gpu.csv (whole GPU, mean sampled watts over estimated training interval)",
+    "gpu_peak_memory_mib": "gpu.csv (whole GPU, mean sampled watts over estimated training interval)",
+    "tokens_per_sec": "run_summary.json",
+    "tokens_trained": "run_summary.json",
+    "train_loss": "run_summary.json",
+    "train_runtime_sec": "run_summary.json",
+    "trainable_params": "run_summary.json"
+  },
+  "status": "completed"
+}

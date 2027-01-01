@@ -130,6 +130,7 @@ def test_run_manifest_on_colab_end_to_end_and_download(tmp_path: Path, monkeypat
             src_dir = tmp_path / "_fake_remote_out"
             src_dir.mkdir(parents=True, exist_ok=True)
             (src_dir / "run_config.json").write_text('{"ok": true}', encoding="utf-8")
+            (src_dir / ".metadata").write_text("ok")
             with tarfile.open(local_archive, "w:gz") as tf:
                 tf.add(src_dir, arcname=".")
         return 0
@@ -147,8 +148,10 @@ def test_run_manifest_on_colab_end_to_end_and_download(tmp_path: Path, monkeypat
     )
     assert res.dry_run is False
     assert res.session_name == "test-session"
-    assert len(res.downloaded_files) == 1
-    assert res.downloaded_files[0].read_text(encoding="utf-8") == '{"ok": true}'
+    assert {p.name: p.read_text() for p in res.downloaded_files} == {
+        ".metadata": "ok",
+        "run_config.json": '{"ok": true}',
+    }
 
     subcommands = [c[2] for c in calls]  # ['colab', '--auth=oauth2', <subcmd>, ...]
     assert subcommands == ["new", "exec", "exec", "download", "stop"]
@@ -206,3 +209,13 @@ def test_upload_file_builds_expected_cmd(tmp_path):
         ["colab", "--auth=oauth2", "upload", "-s", "sess-1", str(local), "/tmp/tokenizer.tar.gz"]
     ]
 
+
+def test_missing_download_fails_run(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(FileNotFoundError, match="tar.gz"):
+        run_manifest_on_colab(
+            "pre_tinystories_1m_1ep_mist",
+            job=ColabJobConfig(runtime=parse_accelerator("L4")),
+            no_wandb=True,
+            runner=lambda cmd: 0,
+        )

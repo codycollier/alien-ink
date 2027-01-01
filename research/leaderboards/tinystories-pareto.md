@@ -21,4 +21,6 @@ one.
 
 | Run | Reason |
 | --- | --- |
+| [batch-16](../xperiments/20261231-tinystories-batch/report.md) · [pre-tinystories-middle-loop-b16-mist-ny2027](../xperiments/20261231-tinystories-batch/runs/pre-tinystories-middle-loop-b16-mist-ny2027/result.json) | incompatible tokens_trained |
+| [batch-32](../xperiments/20261231-tinystories-batch/report.md) · [pre-tinystories-middle-loop-b32-mist-ny2027](../xperiments/20261231-tinystories-batch/runs/pre-tinystories-middle-loop-b32-mist-ny2027/result.json) | incompatible tokens_trained |
 | [middle-loop-colab](../xperiments/20261231-tinystories-middle-loop-colab/report.md) · [pre-tinystories-middle-loop-3ep-mist](../xperiments/20261231-tinystories-middle-loop-colab/runs/pre-tinystories-middle-loop-3ep-mist/result.json) | incompatible eval_source |

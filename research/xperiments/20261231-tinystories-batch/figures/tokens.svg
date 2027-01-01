@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 382"><rect width="100%" height="100%" fill="white"/><g font-family="sans-serif" font-size="14" fill="#24344a"><text x="16" y="23">Validation perplexity</text>
+<path d="M65 40H765" stroke="#ddd"/><text x="8" y="45">13.38</text><text x="65" y="303" text-anchor="middle">0</text>
+<path d="M65 88H765" stroke="#ddd"/><text x="8" y="93">12.47</text><text x="205" y="303" text-anchor="middle">253</text>
+<path d="M65 136H765" stroke="#ddd"/><text x="8" y="141">11.55</text><text x="345" y="303" text-anchor="middle">507</text>
+<path d="M65 184H765" stroke="#ddd"/><text x="8" y="189">10.64</text><text x="485" y="303" text-anchor="middle">760</text>
+<path d="M65 232H765" stroke="#ddd"/><text x="8" y="237">9.73</text><text x="625" y="303" text-anchor="middle">1014</text>
+<path d="M65 280H765" stroke="#ddd"/><text x="8" y="285">8.82</text><text x="765" y="303" text-anchor="middle">1267</text>
+<text x="318" y="324">Estimated tokens (millions)</text>
+<polyline points="111.66,75.16 158.33,135.35 204.99,167.55 251.66,180.75 298.32,190.66 298.33,188.30 344.99,205.17 391.65,213.63 438.32,222.39 484.98,232.77 531.65,241.48 531.67,238.21 578.31,251.33 624.98,258.86 671.64,265.88 718.31,269.89 764.97,271.35 765.00,271.35 765.00,271.35" fill="none" stroke="hsl(0,70%,36%)" stroke-width="2"/><text x="65" y="345" fill="hsl(0,70%,36%)">Batch 16</text>
+<polyline points="111.66,40.00 158.33,142.88 204.99,178.13 251.66,199.49 298.32,214.28 298.33,213.63 344.99,224.79 391.65,235.19 438.32,243.54 484.98,252.23 531.65,258.16 531.67,258.47 578.31,265.81 624.98,271.71 671.64,275.97 718.31,278.90 764.97,280.00 765.00,280.00 765.00,280.00" fill="none" stroke="hsl(137,70%,36%)" stroke-width="2"/><text x="65" y="367" fill="hsl(137,70%,36%)">Batch 32</text>
+</g></svg>

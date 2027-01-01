@@ -121,6 +121,7 @@ def run_cpu_fixture(path, mode):
         manifest = manifest.with_model(num_key_value_heads=2)
     run = (
         manifest.variant(run_name="tinystories-cpu-fixture")
+        .with_wandb(enabled=False)
         .with_data(block_size=8, max_eval_samples=8)
         .with_model(tokenizer_name=str(path), n_positions=16, local_attention_window=None if mode == "mixtral" else 4,
                     n_embd=16, n_layer=2, n_head=2, intermediate_size=32)

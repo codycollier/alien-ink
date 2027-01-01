@@ -17,4 +17,6 @@
 | Run | Reason |
 | --- | --- |
 | [8x1](../xperiments/20261227-tinystories-standard-baseline/report.md) · [pre-tinystories-gpt-neo-8x1-extended-mist-20261227-220030-000001](../xperiments/20261227-tinystories-standard-baseline/runs/pre-tinystories-gpt-neo-8x1-extended-mist-20261227-220030-000001/result.json) | parameter limit |
+| [batch-16](../xperiments/20261231-tinystories-batch/report.md) · [pre-tinystories-middle-loop-b16-mist-ny2027](../xperiments/20261231-tinystories-batch/runs/pre-tinystories-middle-loop-b16-mist-ny2027/result.json) | incompatible tokens_trained |
+| [batch-32](../xperiments/20261231-tinystories-batch/report.md) · [pre-tinystories-middle-loop-b32-mist-ny2027](../xperiments/20261231-tinystories-batch/runs/pre-tinystories-middle-loop-b32-mist-ny2027/result.json) | incompatible tokens_trained |
 | [middle-loop-colab](../xperiments/20261231-tinystories-middle-loop-colab/report.md) · [pre-tinystories-middle-loop-3ep-mist](../xperiments/20261231-tinystories-middle-loop-colab/runs/pre-tinystories-middle-loop-3ep-mist/result.json) | incompatible eval_source |

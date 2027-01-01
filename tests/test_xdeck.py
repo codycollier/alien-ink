@@ -262,3 +262,15 @@ def test_wrap_bullet_with_long_link():
     path = "a" * 75
     assert wrap_prose(f"- [Details]({path})") == f"- [Details](\n  {path})"
     assert wrap_prose("- " + "a" * 81 + " more") == "- " + "a" * 81 + "\n  more"
+
+
+def test_middle_loop_batch_pair():
+    from alien_ink.research.cases import compose
+    from alien_ink.xdeck import load_cases, load_xperiment
+
+    x = load_xperiment("20261231-tinystories-batch")
+    a, b = [compose(x, case, "test") for case in load_cases(x).values()]
+    assert (a.hardware.effective_batch_size, b.hardware.effective_batch_size) == (16, 32)
+    assert replace(a.hardware, gradient_accumulation_steps=8) == b.hardware
+    assert a.schedule == b.schedule and a.schedule.num_train_epochs == 3
+    assert a.model == b.model and a.data == b.data

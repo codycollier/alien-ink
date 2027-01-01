@@ -19,10 +19,16 @@ class Case:
     title: str = ""
     run_prefix: str = ""
     log_prefix: str = ""
+    epochs: int = 5
+    gradient_accumulation_steps: int | None = None
 
     def __post_init__(self):
         identifier(self.name)
         identifier(self.family)
+        if self.epochs < 1 or (
+            self.gradient_accumulation_steps is not None and self.gradient_accumulation_steps < 1
+        ):
+            raise ValueError(f"Invalid training schedule for {self.name}")
         for prefix in (self.run_prefix, self.log_prefix):
             if prefix:
                 identifier(prefix)
@@ -67,7 +73,7 @@ def compose(x, case, stamp, samples=1_900_000, wandb=True):
     name = f"pre-{case.stem}-{stamp}"
     title = case.title or f"{case.family} {case.name}"
     run = (
-        base.variant(run_name=name, title=f"TinyStories {title} (5 epochs)")
+        base.variant(run_name=name, title=f"TinyStories {title} ({case.epochs} epochs)")
         .with_model(
             family=case.family,
             n_layer=case.n_layer,
@@ -75,9 +81,11 @@ def compose(x, case, stamp, samples=1_900_000, wandb=True):
             loop_edge_layers=case.loop_edge_layers,
         )
         .with_data(mode="subset", max_train_samples=samples)
-        .with_schedule(num_train_epochs=5.0)
+        .with_schedule(num_train_epochs=float(case.epochs))
         .with_trainer_knobs(eval_perplexity=True)
         .with_wandb(name=name, enabled=wandb)
     )
+    if case.gradient_accumulation_steps is not None:
+        run = run.with_hardware(gradient_accumulation_steps=case.gradient_accumulation_steps)
     run.validate()
     return run

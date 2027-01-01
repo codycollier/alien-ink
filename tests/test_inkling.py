@@ -117,13 +117,14 @@ def test_inkling_optimizer_and_round_trip(tmp_path):
     os.environ.get("INKLING_MIST_SMOKE") != "1",
     reason="Requires the published checkpoint, Mist-class host RAM and CUDA",
 )
-def test_mist_optimizer_and_greedy_eval(monkeypatch):
+def test_mist_optimizer_and_greedy_eval(monkeypatch, tmp_path):
     import gc
     from pathlib import Path
 
     from alien_ink.hf import eval as evaluation
 
-    fixture = Path("tests/fixtures/inkling-geo.json")
+    fixture = Path(__file__).resolve().parent / "fixtures" / "inkling-geo.json"
+    monkeypatch.chdir(tmp_path)
     recipe, _ = load_manifest("sft_inkling-2-mini-base_geo_fact_memorize_mist")
     manifest = recipe.variant(run_name="inkling-mist-smoke").with_data(
         train_path=str(fixture),

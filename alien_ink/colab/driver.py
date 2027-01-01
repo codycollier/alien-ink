@@ -82,7 +82,7 @@ def _extract_archive(archive_path: Path, dest_dir: Path) -> list[Path]:
         tf.extractall(dest_dir, filter="data")
         for member in tf.getmembers():
             if member.isfile():
-                extracted.append(dest_dir / member.name.lstrip("./"))
+                extracted.append(dest_dir / member.name.lstrip("/"))
     return extracted
 
 
@@ -214,8 +214,7 @@ def run_manifest_on_colab(
                     binary=binary,
                     runner=runner,
                 )
-                if local_archive.exists():
-                    downloaded = _extract_archive(local_archive, manifest.output_dir())
+                downloaded = _extract_archive(local_archive, manifest.output_dir())
 
     return ColabRunResult(
         deck=deck,

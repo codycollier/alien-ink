@@ -21,5 +21,7 @@ and runtime.
   ../xperiments/20261228-tinystories-recurrence/report.md)
 - 2026-12-29 · [Specializing the outer layers of a looped transformer](
   ../xperiments/20261229-tinystories-middle-loop/report.md)
+- 2026-12-31 · [Effective batch size in a three-epoch middle loop](
+  ../xperiments/20261231-tinystories-batch/report.md)
 - 2026-12-31 · [Three epochs of middle-loop training on Colab](
   ../xperiments/20261231-tinystories-middle-loop-colab/report.md)

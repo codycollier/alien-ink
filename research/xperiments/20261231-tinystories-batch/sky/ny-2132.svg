@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="460" style="background:#10192b;font-family:monospace" fill="#efeada">
+<text x="32" y="44" font-size="21">ALIEN INK    /    21:32 CST    /    DALLAS</text>
+<text x="32" y="90">Validation perplexity · log scale</text>
+<text x="32" y="429">Estimated tokens (millions)</text>
+<circle cx="685" cy="222" r="170" stroke="#53617a" fill="#131f38"/>
+<text x="681" y="45">N</text><text x="681" y="412">S</text>
+<text x="497" y="228">E</text><text x="862" y="228">W</text>
+<circle cx="629.9423276699546" cy="281.1342400843593" r="2.5" fill="#ffce87"/>
+<text x="634.9423276699546" y="277.1342400843593" font-size="11">Alnilam</text>
+<circle cx="639.9353949485286" cy="296.3884553439083" r="2.5" fill="#ffce87"/>
+<circle cx="622.8507548678693" cy="262.4322352776319" r="2.5" fill="#ffce87"/>
+<text x="627.8507548678693" y="258.4322352776319" font-size="11">Betelgeuse</text>
+<circle cx="636.9003873029365" cy="267.5250097891984" r="2.5" fill="#ffce87"/>
+<circle cx="622.964557898558" cy="296.6686657405893" r="2.5" fill="#ffce87"/>
+<circle cx="593.3934215904951" cy="304.920627537359" r="2.5" fill="#ffce87"/>
+<text x="598.3934215904951" y="300.920627537359" font-size="11">Sirius</text>
+<circle cx="573.4932018491671" cy="249.26133645685456" r="2.5" fill="#ffce87"/>
+<text x="578.4932018491671" y="245.26133645685456" font-size="11">Procyon</text>
+<circle cx="662.0066652131758" cy="251.45427926449472" r="2.5" fill="#ffce87"/>
+<text x="667.0066652131758" y="247.45427926449472" font-size="11">Aldebaran</text>
+<circle cx="655.0903829958208" cy="193.31946465751813" r="2.5" fill="#ffce87"/>
+<text x="660.0903829958208" y="189.31946465751813" font-size="11">Capella</text>
+<circle cx="590.1560372121905" cy="202.82495079605155" r="2.5" fill="#ffce87"/>
+<text x="595.1560372121905" y="198.82495079605155" font-size="11">Pollux</text>
+<circle cx="523.0708323640873" cy="184.68851189782285" r="2.5" fill="#ffce87"/>
+<text x="528.0708323640873" y="180.68851189782285" font-size="11">Regulus</text>
+<circle cx="785.8292733329029" cy="116.62440247067487" r="2.5" fill="#ffce87"/>
+<text x="790.8292733329029" y="112.62440247067487" font-size="11">Deneb</text>
+<circle cx="685.2319333032918" cy="115.11408039034664" r="2.5" fill="#ffce87"/>
+<text x="690.2319333032918" y="111.11408039034664" font-size="11">Polaris</text>
+<text x="31" y="373.0">8</text><path d="M60 369.0h380" stroke="#354056"/>
+<text x="31" y="314.5529913678472">10</text><path d="M60 310.5529913678472h380" stroke="#354056"/>
+<text x="31" y="266.7983081560576">12</text><path d="M60 262.7983081560576h380" stroke="#354056"/>
+<text x="31" y="191.4470086321528">16</text><path d="M60 187.4470086321528h380" stroke="#354056"/>
+<text x="31" y="133.00000000000003">20</text><path d="M60 129.00000000000003h380" stroke="#354056"/>
+<text x="55.0" y="393">0</text>
+<text x="145.0" y="393">300</text>
+<text x="235.0" y="393">600</text>
+<text x="325.0" y="393">900</text>
+<text x="415.0" y="393">1200</text>
+<text x="60" y="114" fill="#73dbde">B16 · 10.56</text>
+<circle cx="85.338" cy="247.74218675342215" r="3" fill="#73dbde"/>
+<path d="M85.338 247.74218675342215 L110.676 272.3562636772998" stroke="#73dbde" stroke-width="2"/>
+<circle cx="110.676" cy="272.3562636772998" r="3" fill="#73dbde"/>
+<path d="M110.676 272.3562636772998 L136.014 286.78210028846127" stroke="#73dbde" stroke-width="2"/>
+<circle cx="136.014" cy="286.78210028846127" r="3" fill="#73dbde"/>
+<path d="M136.014 286.78210028846127 L161.352 292.8314592505217" stroke="#73dbde" stroke-width="2"/>
+<circle cx="161.352" cy="292.8314592505217" r="3" fill="#73dbde"/>
+<path d="M161.352 292.8314592505217 L186.69 297.2751669694277" stroke="#73dbde" stroke-width="2"/>
+<circle cx="186.69" cy="297.2751669694277" r="3" fill="#73dbde"/>
+<path d="M186.69 297.2751669694277 L186.69 296.2811407277899" stroke="#73dbde" stroke-width="2"/>
+<circle cx="186.69" cy="296.2811407277899" r="3" fill="#73dbde"/>
+<text x="522" y="440">Moon 36% · altitude -55° · Virgo</text></svg>

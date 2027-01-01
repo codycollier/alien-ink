@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="460" style="background:#10192b;font-family:monospace" fill="#efeada">
+<text x="32" y="44" font-size="21">ALIEN INK    /    19:55 CST    /    DALLAS</text>
+<text x="32" y="90">Validation perplexity · log scale</text>
+<text x="32" y="429">Estimated tokens (millions)</text>
+<circle cx="685" cy="222" r="170" stroke="#53617a" fill="#131f38"/>
+<text x="681" y="45">N</text><text x="681" y="412">S</text>
+<text x="497" y="228">E</text><text x="862" y="228">W</text>
+<circle cx="582.3488676081615" cy="267.788290639999" r="2.5" fill="#ffce87"/>
+<text x="587.3488676081615" y="263.788290639999" font-size="11">Alnilam</text>
+<circle cx="590.913359760601" cy="285.9996905772781" r="2.5" fill="#ffce87"/>
+<circle cx="577.8684483859294" cy="246.08309516226404" r="2.5" fill="#ffce87"/>
+<text x="582.8684483859294" y="242.08309516226404" font-size="11">Betelgeuse</text>
+<circle cx="590.9230139750124" cy="254.31369996251573" r="2.5" fill="#ffce87"/>
+<circle cx="574.1119589351833" cy="283.7726643570796" r="2.5" fill="#ffce87"/>
+<circle cx="544.5848939058441" cy="289.0280045408085" r="2.5" fill="#ffce87"/>
+<text x="549.5848939058441" y="285.0280045408085" font-size="11">Sirius</text>
+<circle cx="532.0013257505844" cy="220.88577483388207" r="2.5" fill="#ffce87"/>
+<text x="537.0013257505844" y="216.88577483388207" font-size="11">Procyon</text>
+<circle cx="618.1768975029341" cy="242.34591763608415" r="2.5" fill="#ffce87"/>
+<text x="623.1768975029341" y="238.34591763608415" font-size="11">Aldebaran</text>
+<circle cx="625.5677234917345" cy="181.2141714770107" r="2.5" fill="#ffce87"/>
+<text x="630.5677234917345" y="177.2141714770107" font-size="11">Capella</text>
+<circle cx="560.5556002638544" cy="172.93267841050553" r="2.5" fill="#ffce87"/>
+<text x="565.5556002638544" y="168.93267841050553" font-size="11">Pollux</text>
+<circle cx="800.646424776661" cy="110.45149821849627" r="2.5" fill="#ffce87"/>
+<text x="805.646424776661" y="106.45149821849627" font-size="11">Vega</text>
+<circle cx="777.2195923659001" cy="149.75726265760733" r="2.5" fill="#ffce87"/>
+<text x="782.2195923659001" y="145.75726265760733" font-size="11">Deneb</text>
+<circle cx="849.7182178104272" cy="193.21433723988883" r="2.5" fill="#ffce87"/>
+<text x="854.7182178104272" y="189.21433723988883" font-size="11">Altair</text>
+<circle cx="684.6499038630883" cy="115.09272752561888" r="2.5" fill="#ffce87"/>
+<text x="689.6499038630883" y="111.09272752561888" font-size="11">Polaris</text>
+<text x="31" y="373.0">8</text><path d="M60 369.0h380" stroke="#354056"/>
+<text x="31" y="314.5529913678472">10</text><path d="M60 310.5529913678472h380" stroke="#354056"/>
+<text x="31" y="266.7983081560576">12</text><path d="M60 262.7983081560576h380" stroke="#354056"/>
+<text x="31" y="191.4470086321528">16</text><path d="M60 187.4470086321528h380" stroke="#354056"/>
+<text x="31" y="133.00000000000003">20</text><path d="M60 129.00000000000003h380" stroke="#354056"/>
+<text x="55.0" y="393">0</text>
+<text x="145.0" y="393">300</text>
+<text x="235.0" y="393">600</text>
+<text x="325.0" y="393">900</text>
+<text x="415.0" y="393">1200</text>
+<text x="60" y="114" fill="#73dbde">B16 · pending</text>
+<text x="522" y="440">Moon 37% · altitude -69° · Virgo</text></svg>
