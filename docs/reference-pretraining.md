@@ -283,10 +283,12 @@ EOS. BPB sums NLL only over scored non-special text targets and divides by
 `ln(2) × UTF-8 bytes` of their tokenizer-decoded text. BOS, EOS, padding, and
 other special tokens add neither BPB bits nor bytes. Prompt-masked completion
 tokens are excluded, and packed tails discarded during data preparation never
-reach the metric collector. BPB is omitted when a tokenizer cannot decode the
-scored text or a batch has no corresponding UTF-8 bytes. Loss and perplexity
-remain available in that case. Mixtral's auxiliary router penalty remains in
-the optimization loss but is excluded from likelihood metrics.
+reach the metric collector. A scored non-special run that decodes to zero bytes
+adds neither BPB bits nor bytes. BPB is omitted when a tokenizer lacks reliable
+special-token metadata, cannot decode the scored text, or the interval has no
+corresponding UTF-8 bytes. Loss and perplexity remain available in that case.
+Mixtral's auxiliary router penalty remains in the optimization loss but is
+excluded from likelihood metrics.
 
 ## Adding a new training program
 

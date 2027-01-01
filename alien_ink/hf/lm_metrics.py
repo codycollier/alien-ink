@@ -40,6 +40,10 @@ def decoded_target_bytes(
                 skip_special_tokens=True,
                 clean_up_tokenization_spaces=False,
             )
+            # Replacement characters can mean an incomplete byte fallback at
+            # a score-mask boundary, so their UTF-8 length is not trustworthy.
+            if "\ufffd" in text:
+                return None
             byte_count += len(text.encode("utf-8"))
     except (AttributeError, TypeError, ValueError, UnicodeError):
         return None
@@ -75,41 +79,60 @@ def causal_lm_batch_stats(
     token_nll = nll.sum(dim=1)
     token_count = active.sum(dim=1)
 
-    special_ids = set(getattr(tokenizer, "all_special_ids", ()) or ())
+    raw_special_ids = getattr(tokenizer, "all_special_ids", None)
+    has_special_metadata = raw_special_ids is not None
+    special_ids = set(raw_special_ids or ())
     text_active = active
     if special_ids:
         special = torch.zeros_like(active)
         for token_id in special_ids:
             special |= targets.eq(int(token_id))
         text_active = active & ~special
-    text_nll = nll.masked_fill(~text_active, 0).sum(dim=1)
-
     byte_counts: list[int] = []
+    bpb_masks: list[list[bool]] = []
     cpu_targets = targets.detach().cpu().tolist()
     cpu_active = text_active.detach().cpu().tolist()
     for row_ids, row_mask in zip(cpu_targets, cpu_active):
         # Keep contiguous scored runs separate across completion prompt masks.
+        if not has_special_metadata:
+            byte_counts.append(-1)
+            bpb_masks.append([False] * len(row_ids))
+            continue
         total = 0
-        run: list[int] = []
-        for token_id, scored in zip(row_ids, row_mask):
+        bpb_mask = [False] * len(row_ids)
+        run: list[tuple[int, int]] = []
+        for index, (token_id, scored) in enumerate(zip(row_ids, row_mask)):
             if scored:
-                run.append(int(token_id))
+                run.append((index, int(token_id)))
             elif run:
-                count = decoded_target_bytes(run, tokenizer, special_token_ids=special_ids)
+                count = decoded_target_bytes(
+                    [token for _, token in run], tokenizer, special_token_ids=special_ids
+                )
                 if count is None:
                     total = -1
                     break
                 total += count
+                if count:
+                    for run_index, _ in run:
+                        bpb_mask[run_index] = True
                 run = []
         if run:
-            count = decoded_target_bytes(run, tokenizer, special_token_ids=special_ids)
+            count = decoded_target_bytes(
+                [token for _, token in run], tokenizer, special_token_ids=special_ids
+            )
             if count is None:
                 total = -1
             elif total >= 0:
                 total += count
+                if count:
+                    for run_index, _ in run:
+                        bpb_mask[run_index] = True
         byte_counts.append(total)
+        bpb_masks.append(bpb_mask if total >= 0 else [False] * len(row_ids))
 
     bytes_tensor = torch.tensor(byte_counts, dtype=torch.long, device=labels.device)
+    bpb_active = torch.tensor(bpb_masks, dtype=torch.bool, device=labels.device)
+    text_nll = nll.masked_fill(~bpb_active, 0).sum(dim=1)
     return token_nll, text_nll, token_count, bytes_tensor
 
 

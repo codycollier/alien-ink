@@ -98,6 +98,24 @@ def test_zero_bytes_and_unsupported_decoder_are_unavailable():
     assert stats[0].sum().item() == pytest.approx(math.log(8))
     assert stats[3].tolist() == [-1]
 
+    class MissingSpecialIds:
+        def decode(self, ids, **kwargs):
+            return "text"
+
+    stats = causal_lm_batch_stats(
+        logits=logits, labels=torch.tensor([[1, 2]]), tokenizer=MissingSpecialIds()
+    )
+    assert stats[3].tolist() == [-1]
+
+    zero_byte_tok = Tokenizer({0: "<bos>", 1: "", 2: "a", 7: "<eos>"})
+    stats = causal_lm_batch_stats(
+        logits=torch.zeros(1, 4, 8),
+        labels=torch.tensor([[0, 1, 7, 2]]),
+        tokenizer=zero_byte_tok,
+    )
+    assert stats[3].tolist() == [1]
+    assert stats[1].item() == pytest.approx(math.log(8))
+
 
 def test_trainer_emits_named_eval_metrics_and_train_metrics(tmp_path):
     from transformers import TrainingArguments
