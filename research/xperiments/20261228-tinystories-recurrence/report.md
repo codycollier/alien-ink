@@ -1,6 +1,6 @@
 # Recurrence at fixed parameter counts
 
-2026-12-28 · [Index](../../INDEX.md)
+2026-12-28 · [Research index](../../README.md)
 
 [Definition](
 ../../../alien_ink/xdeck/xperiments/20261228-tinystories-recurrence/xperiment.py)

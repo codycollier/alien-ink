@@ -1,6 +1,6 @@
 # Three epochs of middle-loop training on Colab
 
-2026-12-31 · [Index](../../INDEX.md)
+2026-12-31 · [Research index](../../README.md)
 
 [Definition](
 ../../../alien_ink/xdeck/xperiments/20261231-tinystories-middle-loop-colab/xperiment.py)
