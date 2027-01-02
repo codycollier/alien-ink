@@ -122,16 +122,26 @@ def curve(data):
     if not rows:
         raise ValueError("Empty validation")
     previous = -1
+    elapsed = 0.0
     for row in rows:
         for key in row:
+            if key == "reloaded_eval_loss" and row[key] == "":
+                continue
             if key not in {
                 "step",
                 "epoch",
                 "estimated_tokens",
                 "eval_loss",
                 "eval_perplexity",
+                "elapsed_sec",
+                "reloaded_eval_loss",
             } or not math.isfinite(float(row[key])):
                 raise ValueError("Invalid validation CSV")
+        if "elapsed_sec" in row:
+            current = float(row["elapsed_sec"])
+            if current < elapsed:
+                raise ValueError("Decreasing validation elapsed time")
+            elapsed = current
         step = int(row["step"])
         if step < previous:
             raise ValueError("Unordered validation steps")
@@ -171,6 +181,11 @@ def summary_metrics(config, summary):
         for k in ("tokens_trained", "tokens_per_sec", "train_runtime_sec", "train_loss")
         if summary.get(k) is not None
     }
+    peak = summary.get("trainer_metrics", {}).get("peak_cuda_reserved_mib")
+    if peak is not None:
+        if not math.isfinite(peak) or peak < 0:
+            raise ValueError("Invalid CUDA memory peak")
+        metrics["peak_cuda_reserved_mib"] = peak
     params = summary.get("model", {}).get(
         "trainable_params", config.get("model_size", {}).get("trainable_params")
     )
@@ -187,11 +202,22 @@ def validation_metrics(data, status, summary):
     last = rows[-1]
     if status == "completed" and int(last["step"]) != summary.get("global_step", int(last["step"])):
         raise ValueError("Final step mismatch")
-    return dict(
+    best = min(rows, key=lambda r: float(r["eval_loss"]))
+    metrics = dict(
         final_eval_loss=float(last["eval_loss"]),
         final_perplexity=float(last["eval_perplexity"]),
         best_perplexity=min(float(r["eval_perplexity"]) for r in rows),
     )
+    if "reloaded_eval_loss" in last:
+        for label, row in (("final", last), ("best", best)):
+            loss = row["reloaded_eval_loss"]
+            if not loss or not math.isclose(
+                float(loss), float(row["eval_loss"]), abs_tol=1e-5, rel_tol=0
+            ):
+                raise ValueError(f"Failed {label} checkpoint verification at step {row['step']}")
+            metrics[f"{label}_checkpoint_step"] = int(row["step"])
+            metrics[f"{label}_reloaded_loss"] = float(loss)
+    return metrics
 
 
 def provenance_fields(config):
@@ -271,12 +297,9 @@ def capture_run(
     metrics, sources = summary_metrics(config, summary)
     if validation:
         data = source(validation).read_bytes()
-        metrics.update(validation_metrics(data, status, summary))
-        sources.update(
-            dict.fromkeys(
-                ("final_eval_loss", "final_perplexity", "best_perplexity"), "validation.csv"
-            )
-        )
+        values = validation_metrics(data, status, summary)
+        metrics.update(values)
+        sources.update(dict.fromkeys(values, "validation.csv"))
         retain("validation.csv", validation, data.replace(b"\r\n", b"\n"))
     start = config.get("created_at_unix")
     runtime = metrics.get("train_runtime_sec")

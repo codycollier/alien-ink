@@ -21,6 +21,7 @@ class Case:
     log_prefix: str = ""
     epochs: int = 5
     gradient_accumulation_steps: int | None = None
+    verify_checkpoints: bool = False
 
     def __post_init__(self):
         identifier(self.name)
@@ -38,7 +39,7 @@ class Case:
             or not 0 <= 2 * self.loop_edge_layers < self.n_layer
         ):
             raise ValueError(f"Invalid depth for {self.name}")
-        if self.family not in ("gpt-neo", "looped-gpt-neo") or (
+        if self.family not in ("gpt-neo", "looped-gpt-neo", "looped-llama") or (
             self.family == "gpt-neo" and (self.n_loops != 1 or self.loop_edge_layers)
         ):
             raise ValueError(f"Invalid architecture for {self.name}")

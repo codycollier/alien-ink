@@ -25,3 +25,5 @@ and runtime.
   ../xperiments/20261231-tinystories-batch/report.md)
 - 2026-12-31 · [Three epochs of middle-loop training on Colab](
   ../xperiments/20261231-tinystories-middle-loop-colab/report.md)
+- 2027-01-01 · [Eight passes through four shared Llama blocks on Mist](
+  ../xperiments/20270101-tinystories-looped-llama/report.md)

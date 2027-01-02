@@ -1,8 +1,10 @@
 import json
+import math
 import shutil
 import subprocess
 import sys
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -141,7 +143,6 @@ def test_lightweight():
 
 def test_worker_capture(archive, monkeypatch):
     from functools import partial
-    from types import SimpleNamespace
 
     import alien_ink.research as research
     import alien_ink.research.tinystories as worker
@@ -182,6 +183,69 @@ def test_worker_capture(archive, monkeypatch):
     (first,) = load_results(root=root)
     assert first.case == "first"
     assert first.provenance["runner_args"][-1] == "first"
+
+
+@pytest.mark.parametrize("final_loss,expected_steps", [(2.0, [1, 3]), (0.9, [3])])
+def test_verified_validation_curve(archive, final_loss, expected_steps):
+    from alien_ink.research.report import markdown, report_data
+    from alien_ink.research.tinystories import report
+    from alien_ink.xdeck import load_xperiment
+
+    root, slug, run, _ = archive
+    summary = SimpleNamespace(
+        status="completed", global_step=3, train_loss=1.2, tokens_per_step=16,
+        tokens_trained=48, tokens_per_sec=6, trainer_metrics={"peak_cuda_reserved_mib": 2398},
+    )
+    (run / "run_summary.json").write_text(json.dumps(vars(summary)))
+    history = [
+        dict(step=i, epoch=i, elapsed_sec=2.5 * i, eval_loss=loss, eval_perplexity=math.exp(loss))
+        for i, loss in enumerate((1.0, 2.5, final_loss), 1)
+    ]
+    path = run / "validation.csv"
+    steps = []
+
+    def reload_loss(step):
+        steps.append(step)
+        return history[step - 1]["eval_loss"]
+
+    report(path, history, summary, 8, reload_loss=reload_loss)
+    assert steps == expected_steps
+    result = capture_run(slug, "a", run, path, root=root)
+    assert load_results(root=root) == (result,)
+    assert result.metrics["peak_cuda_reserved_mib"] == 2398
+    assert result.metrics["best_checkpoint_step"] == expected_steps[0]
+    assert result.metrics["final_checkpoint_step"] == 3
+    assert result.metrics["final_reloaded_loss"] == final_loss
+    x = replace(load_xperiment(slug, root), perplexity_target=3.0)
+    doc = markdown(report_data(x, (result,), root))
+    assert "## Checkpoint verification" in doc and "peak_cuda_reserved_mib" in doc
+    assert "| 1 | 2.5 |" in doc
+    with pytest.raises(ValueError, match="final checkpoint verification"):
+        report(run / "bad.csv", history, summary, 8, reload_loss=lambda step: 4)
+
+
+def test_validation_clock_cannot_go_backwards():
+    from alien_ink.research.results import curve
+
+    with pytest.raises(ValueError, match="Decreasing"):
+        curve(b"step,elapsed_sec\n1,10\n2,9\n")
+
+
+def test_looped_llama_cases():
+    from alien_ink.research.cases import compose
+    from alien_ink.xdeck import load_cases, load_xperiment
+
+    x = load_xperiment("20270101-tinystories-looped-llama")
+    cases = load_cases(x).values()
+    assert [c.n_loops for c in cases if c.default] == [8]
+    assert all(c.verify_checkpoints for c in cases)
+    runs = [compose(x, case, "test", wandb=False) for case in cases]
+    assert {r.model.n_loops for r in runs} == {1, 4, 8}
+    for run in runs:
+        assert run.to_pretrain_config().trainer.record_cuda_peak
+        assert replace(run.model, n_loops=8) == runs[0].model
+        assert run.hardware == runs[0].hardware and run.hardware.effective_batch_size == 32
+        assert run.schedule == runs[0].schedule and run.data == runs[0].data
 
 
 def test_recipes_match_archived_runs():

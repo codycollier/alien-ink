@@ -1,5 +1,6 @@
 """Dependency-free research definitions."""
 
+import math
 import re
 from dataclasses import dataclass
 from datetime import date
@@ -28,8 +29,11 @@ class Xperiment:
     architecture: str = ""
     run_refs: tuple[str, ...] = ()
     executor: str = ""
+    perplexity_target: float | None = None
 
     def __post_init__(self):
+        if self.perplexity_target is not None and not 1 < self.perplexity_target < math.inf:
+            raise ValueError("Expected a finite perplexity target above one")
         if self.executor not in ("", "tinystories") or (self.runner and self.executor):
             raise ValueError("Expected a known executor or a custom runner")
         day = date.fromisoformat(self.date)

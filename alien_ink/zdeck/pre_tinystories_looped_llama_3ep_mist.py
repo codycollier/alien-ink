@@ -80,7 +80,7 @@ MANIFEST = Manifest(
         save_total_limit=2,
         early_stopping_patience=0,
     ),
-    trainer_overrides={"eval_perplexity": True},
+    trainer_overrides={"eval_perplexity": True, "record_cuda_peak": True},
 )
 
 

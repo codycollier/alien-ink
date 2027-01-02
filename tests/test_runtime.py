@@ -17,6 +17,41 @@ from alien_ink.hf.model import PretrainedLmConfig
 from alien_ink.hf.trainer import CausalLmTrainerConfig
 
 
+def test_validation_elapsed_time(monkeypatch):
+    clock = iter((11, 13.5, 20))
+    monkeypatch.setattr(trainer, "monotonic", lambda: next(clock))
+    state = SimpleNamespace(global_step=0, log_history=[])
+    callback = trainer.SessionStartCallback()
+    callback.on_train_begin(None, state, None)
+    for logs in ({"loss": 3}, {"eval_perplexity": 10}, {"eval_perplexity": 8}):
+        state.log_history.append(dict(logs))
+        callback.on_log(None, state, None, logs=logs)
+    assert [r.get("elapsed_sec") for r in state.log_history] == [None, 2.5, 9]
+
+
+def test_cuda_peak_preserved_on_interrupt(monkeypatch, tmp_path):
+    events = []
+    monkeypatch.setattr(trainer.torch.cuda, "reset_peak_memory_stats", events.append)
+    monkeypatch.setattr(trainer.torch.cuda, "max_memory_reserved", lambda device: 3 * 1024**3)
+    monkeypatch.setattr(trainer, "summarize_training", lambda **kw: kw["train_metrics"])
+
+    def interrupt(**kwargs):
+        events.append("train")
+        raise KeyboardInterrupt
+
+    _, metrics = trainer.train_and_save(
+        trainer=SimpleNamespace(args=SimpleNamespace(device="cuda:1"), train=interrupt),
+        tokenizer=None,
+        output_dir=tmp_path,
+        max_steps=2,
+        model_size=ModelSize(10, 10, 8),
+        accelerator=SimpleNamespace(device="cuda"),
+        record_cuda_peak=True,
+    )
+    assert events == ["cuda:1", "train"]
+    assert metrics["peak_cuda_reserved_mib"] == 3072
+
+
 @pytest.mark.parametrize("stage", ["pre", "sft"])
 @pytest.mark.parametrize("enabled", [False, True])
 @pytest.mark.parametrize("fails", [False, True])

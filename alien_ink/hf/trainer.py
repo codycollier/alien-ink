@@ -8,8 +8,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from importlib.metadata import version
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
+import torch
 from transformers import (
     EarlyStoppingCallback,
     Trainer,
@@ -113,6 +115,7 @@ class CausalLmTrainerConfig:
     explicit_intervals: tuple[str, ...] = ()
     count_non_padding_tokens: bool = False
     eval_perplexity: bool = False
+    record_cuda_peak: bool = False
 
     def uses_epochs(self) -> bool:
         """True when length is controlled by ``num_train_epochs``."""
@@ -671,8 +674,14 @@ class SaveImprovementCallback(TrainerCallback):
 
 class SessionStartCallback(TrainerCallback):
     def on_train_begin(self, args, state, control, **kwargs):
+        self.started_at = monotonic()
         self.start_global_step = state.global_step
         self.start_tokens = getattr(state, "num_input_tokens_seen", None)
+
+    def on_log(self, args, state, control, logs=None, **kwargs):
+        # Trainer appends the history row before dispatching on_log.
+        if "eval_perplexity" in (logs or {}):
+            state.log_history[-1]["elapsed_sec"] = monotonic() - self.started_at
 
 
 class ConsecutiveLossThresholdCallback(TrainerCallback):
@@ -858,6 +867,7 @@ def train_and_save(
     model_size: ModelSize | None = None,
     accelerator: AcceleratorInfo | None = None,
     want_wandb: bool = False,
+    record_cuda_peak: bool = False,
 ) -> tuple[Trainer, RunSummary | None]:
     """Run ``trainer.train()``, save artifacts, and auto-summarize metrics.
 
@@ -870,16 +880,19 @@ def train_and_save(
         detail(f"resume_from_checkpoint: {resume_from_checkpoint}", logger=log)
 
     status = "completed"
-    train_metrics: dict[str, Any] | None = None
+    train_metrics: dict[str, Any] = {}
     train_loss: float | None = None
     train_error: BaseException | None = None
 
     session = SessionStartCallback()
     if hasattr(trainer, "add_callback"):
         trainer.add_callback(session)
+    measure_cuda = record_cuda_peak and accelerator is not None and accelerator.device == "cuda"
     try:
+        if measure_cuda:
+            torch.cuda.reset_peak_memory_stats(trainer.args.device)
         train_result = trainer.train(resume_from_checkpoint=resume_from_checkpoint)
-        train_metrics = dict(getattr(train_result, "metrics", None) or {})
+        train_metrics.update(getattr(train_result, "metrics", None) or {})
         train_loss = getattr(train_result, "training_loss", None)
         blank(logger=log)
         save_model_and_tokenizer(trainer, tokenizer, output_dir)
@@ -893,6 +906,10 @@ def train_and_save(
 
     summary: RunSummary | None = None
     if model_size is not None and accelerator is not None:
+        if measure_cuda:
+            peak_mib = torch.cuda.max_memory_reserved(trainer.args.device) / 1024**2
+            train_metrics["peak_cuda_reserved_mib"] = peak_mib
+            detail(f"Peak CUDA reserved memory: {peak_mib:,.1f} MiB", logger=log)
         resolved_max = (
             max_steps if max_steps is not None else int(trainer.args.max_steps)
         )

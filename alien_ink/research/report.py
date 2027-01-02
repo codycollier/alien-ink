@@ -22,6 +22,7 @@ class Report:
     curves: tuple
     controls: tuple
     cases: tuple
+    crossings: tuple
 
 
 def report_data(x, results, root):
@@ -29,13 +30,22 @@ def report_data(x, results, root):
     baselines = tuple(r for r in results if r.slug in x.references or r.run_name in x.run_refs)
     lines = []
     controls = []
+    crossings = []
     for r in runs + baselines:
         base = folder(root, r.slug) / "runs" / r.run_name
         if (base / "validation.csv").exists():
-            points = [
-                (int(row["step"]), float(row["eval_perplexity"]))
-                for row in curve((base / "validation.csv").read_bytes())
-            ]
+            rows = curve((base / "validation.csv").read_bytes())
+            points = [(int(row["step"]), float(row["eval_perplexity"])) for row in rows]
+            if r in runs and x.perplexity_target is not None and "elapsed_sec" in rows[0]:
+                hit = next(
+                    (row for row in rows if float(row["eval_perplexity"]) < x.perplexity_target),
+                    None,
+                )
+                crossings.append((
+                    link(r, "../"),
+                    int(hit["step"]) if hit else "Not reached",
+                    float(hit["elapsed_sec"]) if hit else None,
+                ))
             lines.append(
                 (
                     r.run_name
@@ -74,6 +84,7 @@ def report_data(x, results, root):
         tuple(lines),
         tuple(controls),
         tuple(load_cases(x, root).values()) if x.executor else (),
+        tuple(crossings),
     )
 
 
@@ -246,6 +257,8 @@ def markdown(report):
         "gpu_peak_memory_mib",
         "gpu_energy_kwh",
     )
+    if any("peak_cuda_reserved_mib" in r.metrics for r in report.runs):
+        cost += ("peak_cuda_reserved_mib",)
     for title, runs, keys in [
         ("Results", report.runs, quality),
         ("Referenced runs", report.baselines, quality),
@@ -261,6 +274,26 @@ def markdown(report):
                     ),
                 ]
             )
+    if report.crossings:
+        parts.extend([
+            f"## First validation below {x.perplexity_target} perplexity",
+            table(["Case and evidence", "Step", "Elapsed seconds"], report.crossings),
+        ])
+    verified = [r for r in report.runs if "final_reloaded_loss" in r.metrics]
+    if verified:
+        keys = (
+            "final_checkpoint_step",
+            "final_reloaded_loss",
+            "best_checkpoint_step",
+            "best_reloaded_loss",
+        )
+        parts.extend([
+            "## Checkpoint verification",
+            table(
+                ["Case and evidence", *keys],
+                [[link(r, "../"), *measurements(r, keys)] for r in verified],
+            ),
+        ])
     if report.curves:
         parts.append("![Validation perplexity by step](figures/validation-comparison.svg)")
     if report.analysis:

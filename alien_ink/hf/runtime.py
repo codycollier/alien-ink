@@ -230,6 +230,7 @@ def run_training(
     ):
         return train_and_save(
             trainer=trainer,
+            record_cuda_peak=config.record_cuda_peak,
             want_wandb=want_wandb,
             tokenizer=tokenizer,
             output_dir=config.output_dir,
