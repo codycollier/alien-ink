@@ -317,7 +317,7 @@ def load_model_for_eval(
         raise TypeError(
             f"unsupported model config type: {type(manifest.model).__name__}"
         )
-    model.config.use_cache = model.config.model_type != "looped-gpt-neo"
+    model.config.use_cache = model.config.model_type not in ("looped-gpt-neo", "looped-llama")
     return model, tokenizer, model_path
 
 

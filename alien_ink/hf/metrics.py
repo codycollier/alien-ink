@@ -127,8 +127,9 @@ def count_model_params(model, *, vocab_size: int | None = None) -> ModelSize:
 
     non_embed = max(0, total - embed)
     repeated = 0
-    if getattr(getattr(model, "config", None), "model_type", None) == "looped-gpt-neo":
-        blocks = model.transformer.h
+    family = getattr(getattr(model, "config", None), "model_type", None)
+    if family in ("looped-gpt-neo", "looped-llama"):
+        blocks = model.transformer.h if family == "looped-gpt-neo" else model.model.layers
         executed = sum(p.numel() for block in blocks for p in block.parameters())
         repeated = executed - sum(p.numel() for p in blocks.parameters())
     active = None

@@ -93,6 +93,7 @@ _GEN_CONFIG_BY_FAMILY: dict[ModelFamily, GenConfig] = {
     "gpt-2": _default_gen_config(),
     "gpt-neo": _default_gen_config(),
     "looped-gpt-neo": _default_gen_config(),
+    "looped-llama": _default_gen_config(),
     "gpt-neox": _default_gen_config(),
     "pythia": _default_gen_config(),
     "mixtral": _default_gen_config(),

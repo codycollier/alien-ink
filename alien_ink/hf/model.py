@@ -39,24 +39,28 @@ from transformers import (
 from alien_ink.com.device import move_module_to_device
 from alien_ink.com.log import detail, get_logger, step
 
-from .looped_gpt_neo import LoopedGPTNeoConfig, LoopedGPTNeoForCausalLM, block_order
+from .looped_gpt_neo import LoopedGPTNeoConfig, LoopedGPTNeoForCausalLM
+from .looping import block_order
+from .looped_llama import LoopedLlamaConfig, LoopedLlamaForCausalLM
+
+_LOOPED = {"looped-gpt-neo", "looped-llama"}
 
 _GPT_NEO_FAMILIES = {"gpt-neo", "looped-gpt-neo"}
 
 log = get_logger("hf.model")
 
-ModelFamily = Literal["gpt-2", "gpt-neo", "looped-gpt-neo", "gpt-neox", "pythia", "gemma", "llama", "mixtral"]
+ModelFamily = Literal["gpt-2", "gpt-neo", "looped-gpt-neo", "gpt-neox", "pythia", "gemma", "llama", "looped-llama", "mixtral"]
 AttentionImplementation = Literal["eager", "sdpa"]
 
 _VALID_FAMILIES: frozenset[str] = frozenset(
-    {"gpt-2", "gpt-neo", "looped-gpt-neo", "gpt-neox", "pythia", "gemma", "llama", "mixtral"}
+    {"gpt-2", "gpt-neo", "looped-gpt-neo", "gpt-neox", "pythia", "gemma", "llama", "looped-llama", "mixtral"}
 )
 # Families that use partial rotary embeddings (NeoX-style rotary_pct).
 _ROTARY_PCT_FAMILIES: frozenset[str] = frozenset({"gpt-neox", "pythia"})
 # Families whose HF config supports grouped-query attention.
-_GQA_FAMILIES: frozenset[str] = frozenset({"gemma", "llama", "mixtral"})
+_GQA_FAMILIES: frozenset[str] = frozenset({"gemma", "llama", "looped-llama", "mixtral"})
 # Families whose HF config has no hidden-dropout knob.
-_NO_HIDDEN_DROPOUT_FAMILIES: frozenset[str] = frozenset({"gemma", "llama", "mixtral"})
+_NO_HIDDEN_DROPOUT_FAMILIES: frozenset[str] = frozenset({"gemma", "llama", "looped-llama", "mixtral"})
 
 # Mist / RTX 3070 (~8 GB) friendly defaults for from-scratch pretraining.
 _MIST_GPT2 = dict(n_positions=1024, n_embd=768, n_layer=12, n_head=12)
@@ -200,14 +204,14 @@ class CausalLmArchConfig:
             raise ValueError(f"n_embd must be >= 1, got {self.n_embd}")
         if type(self.n_loops) is not int or self.n_loops < 1:
             raise ValueError("n_loops must be a positive integer")
-        if self.family != "looped-gpt-neo" and self.n_loops != 1:
-            raise ValueError("n_loops > 1 requires looped-gpt-neo")
-        if self.family == "looped-gpt-neo":
+        if self.family not in _LOOPED and self.n_loops != 1:
+            raise ValueError("n_loops > 1 requires a looped family")
+        if self.family in _LOOPED:
             block_order(self.n_layer, self.n_loops, self.loop_edge_layers)
         elif self.loop_edge_layers != 0:
-            raise ValueError("loop_edge_layers requires looped-gpt-neo")
-        if self.family == "looped-gpt-neo" and self.use_cache:
-            raise ValueError("looped-gpt-neo requires use_cache=False")
+            raise ValueError("loop_edge_layers requires a looped family")
+        if self.family in _LOOPED and self.use_cache:
+            raise ValueError(f"{self.family} requires use_cache=False")
         if self.n_layer < 1:
             raise ValueError(f"n_layer must be >= 1, got {self.n_layer}")
         if self.n_head < 1:
@@ -328,6 +332,34 @@ def smollm2_135m_arch(**overrides) -> CausalLmArchConfig:
     )
 
 
+def looped_llama_mist_arch() -> CausalLmArchConfig:
+    """Four shared Llama blocks, eight passes, 1.48M tied parameters."""
+    return CausalLmArchConfig(
+        family="looped-llama",
+        tokenizer_name="output/tokenizers/tinystories-bpe-6144",
+        n_positions=512,
+        n_embd=128,
+        n_layer=4,
+        n_loops=8,
+        loop_edge_layers=0,
+        n_head=4,
+        head_dim=32,
+        intermediate_size=320,
+        hidden_act="silu",
+        hidden_dropout=0.0,
+        attention_dropout=0.0,
+        norm_epsilon=1e-5,
+        initializer_range=0.02,
+        rope_theta=10000.0,
+        rotary_pct=None,
+        tie_word_embeddings=True,
+        num_key_value_heads=2,
+        attention_implementation="sdpa",
+        use_cache=False,
+        local_attention_window=None,
+    )
+
+
 def gemma_arch(**overrides) -> CausalLmArchConfig:
     """Mist-sized Gemma from-scratch config (small; not full Gemma-2B)."""
     return CausalLmArchConfig(
@@ -440,7 +472,7 @@ def build_model_from_scratch(
             **special_token_ids,
         )
         model = GPTNeoXForCausalLM(model_config)
-    elif arch.family in {"llama", "mixtral"}:
+    elif arch.family in {"llama", "looped-llama", "mixtral"}:
         moe = arch.family == "mixtral"
         config_cls = MixtralConfig if moe else LlamaConfig
         routing = dict(
@@ -449,6 +481,10 @@ def build_model_from_scratch(
             router_aux_loss_coef=arch.router_aux_loss_coef,
             sliding_window=None,
         ) if moe else {}
+        model_cls = MixtralForCausalLM if moe else LlamaForCausalLM
+        if arch.family == "looped-llama":
+            config_cls, model_cls = LoopedLlamaConfig, LoopedLlamaForCausalLM
+            routing = dict(n_loops=arch.n_loops, loop_edge_layers=arch.loop_edge_layers)
         intermediate = arch.intermediate_size or (4 * arch.n_embd)
         model_config = config_cls(
             **routing,
@@ -470,7 +506,7 @@ def build_model_from_scratch(
             use_cache=arch.use_cache,
             **special_token_ids,
         )
-        model = (MixtralForCausalLM if moe else LlamaForCausalLM)(model_config)
+        model = model_cls(model_config)
     elif arch.family == "gemma":
         head_dim = arch.head_dim or (arch.n_embd // arch.n_head)
         intermediate = arch.intermediate_size or (4 * arch.n_embd)
@@ -611,6 +647,8 @@ def load_pretrained_model(
         model = GPTNeoXForCausalLM.from_pretrained(model_path)
     elif family == "mixtral":
         model = MixtralForCausalLM.from_pretrained(model_path)
+    elif family == "looped-llama":
+        model = LoopedLlamaForCausalLM.from_pretrained(model_path)
     elif family == "llama":
         model = LlamaForCausalLM.from_pretrained(model_path)
     elif family == "gemma":
