@@ -4,12 +4,13 @@ import torch
 from transformers import AutoModelForCausalLM
 
 from alien_ink.hf.metrics import count_model_params
-from alien_ink.hf.model import build_model_from_scratch, looped_llama_mist_arch
+from alien_ink.hf.model import build_model_from_scratch
+from alien_ink.zdeck.pre_tinystories_looped_llama_3ep_mist import MANIFEST
 
 
 def test_looped_stack(tmp_path):
     tokenizer = SimpleNamespace(vocab_size=6144, bos_token_id=0, eos_token_id=1, pad_token_id=2)
-    model = build_model_from_scratch(tokenizer, looped_llama_mist_arch()).eval()
+    model = build_model_from_scratch(tokenizer, MANIFEST.model).eval()
     size = count_model_params(model)
     assert size.trainable_params == size.total_params == 1_475_712
     assert size.repeated_block_params == (size.non_embedding_params - 128) * 7

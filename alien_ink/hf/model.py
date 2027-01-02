@@ -332,34 +332,6 @@ def smollm2_135m_arch(**overrides) -> CausalLmArchConfig:
     )
 
 
-def looped_llama_mist_arch() -> CausalLmArchConfig:
-    """Four shared Llama blocks, eight passes, 1.48M tied parameters."""
-    return CausalLmArchConfig(
-        family="looped-llama",
-        tokenizer_name="output/tokenizers/tinystories-bpe-6144",
-        n_positions=512,
-        n_embd=128,
-        n_layer=4,
-        n_loops=8,
-        loop_edge_layers=0,
-        n_head=4,
-        head_dim=32,
-        intermediate_size=320,
-        hidden_act="silu",
-        hidden_dropout=0.0,
-        attention_dropout=0.0,
-        norm_epsilon=1e-5,
-        initializer_range=0.02,
-        rope_theta=10000.0,
-        rotary_pct=None,
-        tie_word_embeddings=True,
-        num_key_value_heads=2,
-        attention_implementation="sdpa",
-        use_cache=False,
-        local_attention_window=None,
-    )
-
-
 def gemma_arch(**overrides) -> CausalLmArchConfig:
     """Mist-sized Gemma from-scratch config (small; not full Gemma-2B)."""
     return CausalLmArchConfig(

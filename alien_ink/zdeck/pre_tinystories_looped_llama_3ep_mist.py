@@ -6,7 +6,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from alien_ink.hf.ds import tinystories
-from alien_ink.hf.model import looped_llama_mist_arch
+from alien_ink.hf.model import CausalLmArchConfig
 from alien_ink.hf.manifest import (
     HardwareConfig,
     Manifest,
@@ -19,7 +19,30 @@ MANIFEST = Manifest(
     title="TinyStories Looped Llama (ABCD)x8 (3 epochs)",
     stage="pre",
     data=replace(tinystories(), mode="subset", max_train_samples=1_900_000),
-    model=looped_llama_mist_arch(),
+    model=CausalLmArchConfig(
+        family="looped-llama",
+        tokenizer_name="output/tokenizers/tinystories-bpe-6144",
+        n_positions=512,
+        n_embd=128,
+        n_layer=4,
+        n_loops=8,
+        loop_edge_layers=0,
+        n_head=4,
+        head_dim=32,
+        intermediate_size=320,
+        hidden_act="silu",
+        hidden_dropout=0.0,
+        attention_dropout=0.0,
+        norm_epsilon=1e-5,
+        initializer_range=0.02,
+        rope_theta=10000.0,
+        rotary_pct=None,
+        tie_word_embeddings=True,
+        num_key_value_heads=2,
+        attention_implementation="sdpa",
+        use_cache=False,
+        local_attention_window=None,
+    ),
     hardware=HardwareConfig(
         label="mist-rtx-3070",
         per_device_train_batch_size=16,
