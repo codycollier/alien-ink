@@ -25,7 +25,8 @@ class LoopedBlocks(nn.ModuleList):
 
 
 def disable_cache(module, args, kwargs):
-    if kwargs.get("past_key_values") is not None:
-        raise ValueError("looped attention does not support past_key_values")
+    # Transformers may normalize past_key_values to cache before this hook.
+    if any(kwargs.get(key) is not None for key in ("cache", "past_key_values")):
+        raise ValueError("looped attention does not support a KV cache")
     kwargs["use_cache"] = False
     return args, kwargs

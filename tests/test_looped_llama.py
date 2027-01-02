@@ -1,11 +1,24 @@
 from types import SimpleNamespace
 
+import pytest
 import torch
-from transformers import AutoModelForCausalLM
+from transformers import AutoModelForCausalLM, DynamicCache
 
 from alien_ink.hf.metrics import count_model_params
 from alien_ink.hf.model import build_model_from_scratch
+from alien_ink.zdeck.pre_tinystories_looped_731k_1ep_mist import MANIFEST as NEO
 from alien_ink.zdeck.pre_tinystories_looped_llama_3ep_mist import MANIFEST
+
+
+@pytest.mark.parametrize("arch", [MANIFEST.model, NEO.model])
+@pytest.mark.parametrize("keyword", ["cache", "past_key_values"])
+def test_shared_layers_reject_external_cache(arch, keyword):
+    tokenizer = SimpleNamespace(vocab_size=64, bos_token_id=0, eos_token_id=1, pad_token_id=2)
+    model = build_model_from_scratch(tokenizer, arch).eval()
+    cache = DynamicCache()
+    with pytest.raises(ValueError, match="KV cache"):
+        model(torch.tensor([[3, 4]]), **{keyword: cache})
+    assert cache.get_seq_length() == 0
 
 
 def test_looped_stack(tmp_path):
