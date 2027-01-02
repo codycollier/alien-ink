@@ -7,6 +7,7 @@ import os
 import signal
 import subprocess
 import sys
+from dataclasses import replace
 from datetime import datetime
 from functools import partial
 from pathlib import Path
@@ -26,12 +27,14 @@ def checkpoint_loss(run, trainer, step):
 
     path = run.output_dir() / f"checkpoint-{step}"
     model, tokenizer = load_pretrained_model(path, trainer.args.device, family=run.model.family)
+    # Keep the evaluator's step-zero metrics out of the training history.
+    config = run.with_wandb(enabled=False).to_pretrain_config().trainer
     evaluator = build_causal_lm_trainer(
         model=model,
         tokenizer=tokenizer,
         train_dataset=trainer.train_dataset,
         eval_dataset=trainer.eval_dataset,
-        config=run.with_wandb(enabled=False).to_pretrain_config().trainer,
+        config=replace(config, output_dir=run.output_dir() / "verification" / path.name),
     )
     return evaluator.evaluate()["eval_loss"]
 

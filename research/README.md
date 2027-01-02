@@ -8,6 +8,7 @@
 | 2026-12-29 | [Specializing the outer layers of a looped transformer](xperiments/20261229-tinystories-middle-loop/report.md) | [tinystories-recurrence](series/tinystories-recurrence.md) | tinystories, pretraining, gpt-neo, recurrence, parameter-sharing, architecture, mist | completed |
 | 2026-12-31 | [Effective batch size in a three-epoch middle loop](xperiments/20261231-tinystories-batch/report.md) | [tinystories-recurrence](series/tinystories-recurrence.md) | tinystories, pretraining, gpt-neo, recurrence, mist | completed |
 | 2026-12-31 | [Three epochs of middle-loop training on Colab](xperiments/20261231-tinystories-middle-loop-colab/report.md) | [tinystories-recurrence](series/tinystories-recurrence.md) | tinystories, pretraining, gpt-neo, recurrence, colab | completed |
+| 2027-01-01 | [Eight passes through four shared Llama blocks on Mist](xperiments/20270101-tinystories-looped-llama/report.md) | [tinystories-recurrence](series/tinystories-recurrence.md) | tinystories, pretraining, llama, recurrence, mist | planned |
 
 ## Leaderboards
 

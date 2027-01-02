@@ -1,6 +1,6 @@
 # Eight passes through four shared Llama blocks on Mist
 
-2027-01-01 · [Index](../../INDEX.md)
+2027-01-01 · [Research index](../../README.md)
 
 [Definition](
 ../../../alien_ink/xdeck/xperiments/20270101-tinystories-looped-llama/xperiment.py)
